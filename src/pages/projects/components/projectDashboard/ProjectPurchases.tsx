@@ -1,20 +1,28 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { ApiError } from '../../../../services/estimates/estimatesApi';
 import { fromApi, purchasingRequest } from '../../../../services/purchasing/purchasing.api';
 import type { PurchaseOrderWithId } from '../../../../services/purchasing/purchasing.types';
 
 const pageSize = 25;
 
-export default function ProjectPurchases({ projectId }: { projectId: string }) {
+export default function ProjectPurchases({ projectId, orderId, revision = 0, shipping = false, canEdit = false }: {
+    projectId: string; orderId?: string | null; revision?: number; shipping?: boolean; canEdit?: boolean;
+}) {
     const [result, setResult] = useState<{ rows: PurchaseOrderWithId[]; total: number } | null>(null);
     const [error, setError] = useState('');
     const [page, setPage] = useState(1);
-    const [revision, setRevision] = useState(0);
+    const [reload, setReload] = useState(0);
+    const { hash } = useLocation();
+
+    useEffect(() => {
+        if (orderId && hash === '#project-purchasing') document.getElementById('project-purchasing')?.scrollIntoView();
+    }, [orderId, hash]);
 
     useEffect(() => {
         const controller = new AbortController();
         const query = new URLSearchParams({ projectId, limit: String(pageSize), offset: String((page - 1) * pageSize) });
+        if (orderId) query.set('orderId', orderId);
         setResult(null);
         setError('');
         void purchasingRequest<{ purchaseOrders: unknown[]; pagination: { total: number } }>(
@@ -26,15 +34,17 @@ export default function ProjectPurchases({ projectId }: { projectId: string }) {
                 ? 'You do not have access to purchasing in this company.' : 'Purchase orders could not be loaded.');
         });
         return () => controller.abort();
-    }, [projectId, page, revision]);
+    }, [projectId, orderId, page, revision, reload]);
 
     return (
-        <section className="space-y-3">
-            <h2 className="text-xl font-bold">Purchase Orders</h2>
+        <section id={shipping ? 'project-shipments' : 'project-purchasing'} className="min-w-0 space-y-3">
+            <h2 className="text-xl font-bold">{shipping ? 'Shipping & Receiving' : 'Purchasing'}</h2>
+            {orderId && <Link className="text-sm text-orange-700 underline"
+                to={`?tab=${shipping ? 'shipments' : 'inventory'}`}>Show all purchase orders</Link>}
             {error ? (
                 <>
                     <p role="alert">{error}</p>
-                    <button className="text-orange-700 underline" onClick={() => setRevision(value => value + 1)}>Retry</button>
+                    <button className="text-orange-700 underline" onClick={() => setReload(value => value + 1)}>Retry</button>
                 </>
             ) : result === null ? <p role="status">Loading purchase orders…</p> : (
                 <>
@@ -44,7 +54,23 @@ export default function ProjectPurchases({ projectId }: { projectId: string }) {
                             <li key={order.id} className="space-y-2 py-3">
                                 <Link className="font-semibold text-orange-700 hover:underline"
                                     to={`/purchasing?${new URLSearchParams({ poId: order.id })}`}>{order.poNumber}</Link>
-                                <p className="text-sm text-gray-600">{order.supplier} · {order.status.replace('-', ' ')}</p>
+                                <p className="text-sm capitalize text-gray-600">{order.status === 'pending' ? 'Draft' : order.status.replace(/-/g, ' ')}</p>
+                                <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
+                                    <OrderDetail label="Supplier" value={order.supplier} />
+                                    <OrderDetail label="Cost" value={new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(order.total)} />
+                                    <OrderDetail label="Order date" value={order.orderDate} />
+                                    <OrderDetail label="Ordered by" value={order.orderedByName} />
+                                    <OrderDetail label="Expected delivery" value={order.expectedDeliveryDate} />
+                                </dl>
+                                {shipping ? <>
+                                    <ShipmentDetails order={order} projectId={projectId} canEdit={canEdit} onSaved={() => setReload(value => value + 1)} />
+                                    <Link className="block text-sm text-orange-700 underline"
+                                        to={`?tab=inventory&orderId=${encodeURIComponent(order.id)}#project-purchasing`}>View in Purchasing</Link>
+                                </> : <div className="flex flex-wrap gap-4 text-sm">
+                                    <Link className="text-orange-700 underline" to={`/purchasing?poId=${encodeURIComponent(order.id)}`}>Manage purchase order</Link>
+                                    <Link className="text-orange-700 underline"
+                                        to={`?tab=shipments&orderId=${encodeURIComponent(order.id)}`}>Shipping & Receiving</Link>
+                                </div>}
                                 <details className="text-sm">
                                     <summary className="cursor-pointer">Ordered and received quantities</summary>
                                     <ul className="space-y-1 py-2">
@@ -65,4 +91,69 @@ export default function ProjectPurchases({ projectId }: { projectId: string }) {
             )}
         </section>
     );
+}
+
+function OrderDetail({ label, value }: { label: string; value?: string }) {
+    return <div className="min-w-0">
+        <dt className="text-gray-600">{label}</dt>
+        <dd className="break-words font-medium">{value || '—'}</dd>
+    </div>;
+}
+
+const shipmentFields = [
+    ['shippingContact', 'Shipping contact'], ['shipFrom', 'Ship from'],
+    ['receivingContact', 'Receiving contact'], ['shipTo', 'Ship to'],
+] as const;
+
+function ShipmentDetails({ order, projectId, canEdit, onSaved }: {
+    order: PurchaseOrderWithId; projectId: string; canEdit: boolean; onSaved: () => void;
+}) {
+    const [editing, setEditing] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+
+    async function save(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        setBusy(true);
+        setError('');
+        try {
+            await purchasingRequest(`/projects/${encodeURIComponent(projectId)}/shipments/${encodeURIComponent(order.id)}`, {
+                method: 'PATCH', body: JSON.stringify({
+                    version: order.version,
+                    expectedDeliveryDate: form.get('expectedDeliveryDate') || null,
+                    ...Object.fromEntries(shipmentFields.map(([field]) => [field, form.get(field)])),
+                }),
+            });
+            setEditing(false);
+            onSaved();
+        } catch (error) {
+            setError(error instanceof Error ? error.message : 'Shipment details could not be saved.');
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return editing ? <form onSubmit={save} className="rounded-lg bg-gray-50 p-3 text-sm">
+        <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+            <legend className="font-semibold">Shipment details</legend>
+            {shipmentFields.map(([field, label]) => <label key={field}>{label}
+                <input name={field} defaultValue={order[field] ?? ''} maxLength={4000} className="block w-full rounded border p-2" />
+            </label>)}
+            <label>Expected delivery<input name="expectedDeliveryDate" type="date" defaultValue={order.expectedDeliveryDate ?? ''}
+                className="block w-full rounded border p-2" /></label>
+            {error && <p role="alert" className="text-red-700 sm:col-span-2">{error}</p>}
+            <div className="flex gap-3 sm:col-span-2">
+                <button className="rounded bg-orange-700 px-3 py-2 text-white" type="submit">{busy ? 'Saving…' : 'Save shipment'}</button>
+                <button type="button" onClick={() => { setEditing(false); setError(''); }}>Cancel</button>
+            </div>
+        </fieldset>
+    </form> : <>
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+            {shipmentFields.map(([field, label]) => <OrderDetail key={field} label={label} value={order[field]} />)}
+            <OrderDetail label="Received by" value={order.receivedByNames?.join(", ")} />
+            <OrderDetail label="Received on" value={order.receivedDate} />
+        </dl>
+        {canEdit && <button onClick={() => setEditing(true)} className="text-sm text-orange-700 underline">Edit shipping details</button>}
+    </>;
 }

@@ -10,8 +10,8 @@ import type {
 } from './projects.types';
 
 export const generateProjectNumber = async (): Promise<string> => (await request<{number:string}>('/projects/next-number')).number;
-export const createProject = async (projectData: ProjectData, creationRequestId?: string): Promise<DatabaseResult<string>> => {
-  try { return {success:true,data:(await request<Project & {id:string}>('/projects',{method:'POST',body:JSON.stringify({...projectData, creationRequestId})})).id}; }
+export const createProject = async (projectData: ProjectData, creationRequestId?: string, linkEstimateIds?: string[]): Promise<DatabaseResult<string>> => {
+  try { return {success:true,data:(await request<Project & {id:string}>('/projects',{method:'POST',body:JSON.stringify({...projectData, creationRequestId, linkEstimateIds})})).id}; }
   catch(error) { return {success:false,error}; }
 };
 export async function setProjectArchived(projectId: string, version: string, archived: boolean) {

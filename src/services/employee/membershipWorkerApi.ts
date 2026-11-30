@@ -1,3 +1,4 @@
+import { clockInLocation } from './employeeApi';
 import { estimatesApiRequest as request } from '../estimates/estimatesApi';
 import type { EmployeeJobClient } from './employeeApi';
 import type { EmployeeTask, EmployeeWorkday } from './employee.types';
@@ -20,7 +21,8 @@ export function membershipWorkerClient(id: string): EmployeeJobClient {
     completeTask: task => request(`${path}/tasks/${encodeURIComponent(task)}/complete`, { method: 'POST', body: '{}' }),
     uploadPhoto: (task, file, key) => { const data = new FormData(); data.append('file', file); return request(`${path}/tasks/${encodeURIComponent(task)}/photos`, { method: 'POST', body: data, headers: { 'Idempotency-Key': key } }); },
     attendance: async action => {
-      const result = await request<{ workday: EmployeeWorkday; serverNow: string }>(`${path}/attendance/${action}`, { method: 'POST', body: '{}' });
+      const location = await clockInLocation(action);
+      const result = await request<{ workday: EmployeeWorkday; serverNow: string }>(`${path}/attendance/${action}`, { method: 'POST', body: JSON.stringify({ location }) });
       return { ...result, workday: normalizeWorkday(result.workday) };
     },
   };

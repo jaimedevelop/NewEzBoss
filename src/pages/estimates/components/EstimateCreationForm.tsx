@@ -6,6 +6,7 @@ import { normalizeDefaultTaxRate } from './defaultTaxRate';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   Plus,
   Trash2,
   FileText,
@@ -920,7 +921,12 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
   ];
 
   const backToProject = sourceProjectId && (
-    <Link className="text-sm font-medium text-orange-700" to={`/projects/${encodeURIComponent(sourceProjectId)}?tab=estimates`}>
+    <Link
+      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
+      to={`/projects/${encodeURIComponent(sourceProjectId)}?tab=estimates`}
+      replace
+    >
+      <ArrowLeft aria-hidden="true" className="h-4 w-4" />
       Back to project
     </Link>
   );
@@ -935,14 +941,14 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
 
   return (
     <div className="w-full min-w-0 p-3 sm:p-6 bg-white rounded-lg shadow-sm border">
+      {backToProject && <div className="mb-4">{backToProject}</div>}
+
       <div className="flex items-center gap-3 mb-6">
         <FileText className={`w-6 h-6 ${isChangeOrder ? 'text-orange-600' : 'text-orange-600'}`} />
         <h1 className="text-2xl font-semibold text-gray-900">
           {isChangeOrder ? 'Create Change Order' : 'Create New Estimate'}
         </h1>
       </div>
-
-      {backToProject && <div className="mb-4">{backToProject}</div>}
 
       {/* Parent Estimate Info Box (Change Orders Only) */}
       {isChangeOrder && parentEstimate && (

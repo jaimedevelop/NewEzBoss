@@ -2,6 +2,7 @@ import { EzBossLoader } from '../../../../mainComponents/ui/EzBossLoader';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileText, Copy, Trash2 } from 'lucide-react';
+import { ProjectRecordsTable } from '../projectDashboard/ProjectRecordsTable';
 import { Alert } from '../../../../mainComponents/ui/Alert';
 import {
     getEstimatesByProject,
@@ -149,104 +150,73 @@ export const EstimatesSection: React.FC<EstimatesSectionProps> = ({ projectId })
                     </div>
                 </div>
             ) : (
-                <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-gray-200">
-                            <thead className="bg-gray-50 border-b border-gray-200">
-                                <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Estimate #
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Customer
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Date
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Type
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Status
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Total
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Actions
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="bg-white divide-y divide-gray-100">
-                                {visibleEstimates.map((estimate) => (
-                                    <tr
-                                        key={estimate.id}
-                                        className="hover:bg-gray-50 cursor-pointer transition-colors"
-                                        onClick={() => handleEstimateClick(estimate.id)}
+                <ProjectRecordsTable columns={['Estimate #', 'Customer', 'Date', 'Type', 'Status', 'Total', 'Actions']}>
+                    {visibleEstimates.map((estimate) => (
+                        <tr
+                            key={estimate.id}
+                            className="hover:bg-gray-50 cursor-pointer transition-colors"
+                            onClick={() => handleEstimateClick(estimate.id)}
+                        >
+                            <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="flex items-center gap-2">
+                                    <FileText className="w-4 h-4 text-blue-500" />
+                                    <span className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline">
+                                        {estimate.estimateNumber}
+                                    </span>
+                                </div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="flex flex-col">
+                                    <div className="text-sm font-medium text-gray-900">
+                                        {estimate.customerName}
+                                    </div>
+                                    <div className="text-sm text-gray-500">
+                                        {estimate.customerEmail}
+                                    </div>
+                                </div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                {estimate.createdDate
+                                    ? new Date(estimate.createdDate).toLocaleDateString()
+                                    : estimate.createdAt
+                                        ? new Date(estimate.createdAt).toLocaleDateString()
+                                        : 'N/A'
+                                }
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                                <span className={`px-3 py-1 text-xs font-medium rounded-full border ${getEstimateStateColor(estimate.estimateState)}`}>
+                                    {getEstimateStateLabel(estimate.estimateState)}
+                                </span>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                                <span className={`px-3 py-1 text-xs font-medium rounded-full border ${getClientStateColor(estimate.clientState)}`}>
+                                    {getClientStateLabel(estimate.clientState)}
+                                </span>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                ${estimate.total?.toFixed(2) || '0.00'}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={(e) => handleDuplicate(estimate.id, e)}
+                                        className="text-gray-400 hover:text-green-600 p-1 transition-colors"
+                                        title="Duplicate estimate"
                                     >
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="flex items-center gap-2">
-                                                <FileText className="w-4 h-4 text-blue-500" />
-                                                <span className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline">
-                                                    {estimate.estimateNumber}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="flex flex-col">
-                                                <div className="text-sm font-medium text-gray-900">
-                                                    {estimate.customerName}
-                                                </div>
-                                                <div className="text-sm text-gray-500">
-                                                    {estimate.customerEmail}
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            {estimate.createdDate
-                                                ? new Date(estimate.createdDate).toLocaleDateString()
-                                                : estimate.createdAt
-                                                    ? new Date(estimate.createdAt).toLocaleDateString()
-                                                    : 'N/A'
-                                            }
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className={`px-3 py-1 text-xs font-medium rounded-full border ${getEstimateStateColor(estimate.estimateState)}`}>
-                                                {getEstimateStateLabel(estimate.estimateState)}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className={`px-3 py-1 text-xs font-medium rounded-full border ${getClientStateColor(estimate.clientState)}`}>
-                                                {getClientStateLabel(estimate.clientState)}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                            ${estimate.total?.toFixed(2) || '0.00'}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                            <div className="flex items-center gap-2">
-                                                <button
-                                                    onClick={(e) => handleDuplicate(estimate.id, e)}
-                                                    className="text-gray-400 hover:text-green-600 p-1 transition-colors"
-                                                    title="Duplicate estimate"
-                                                >
-                                                    <Copy className="w-4 h-4" />
-                                                </button>
-                                                <button
-                                                    onClick={(e) => handleDelete(estimate.id, getEstimateDisplayName(estimate), e)}
-                                                    className="text-gray-400 hover:text-red-600 p-1 transition-colors"
-                                                    title="Delete estimate"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                                        <Copy className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                        onClick={(e) => handleDelete(estimate.id, getEstimateDisplayName(estimate), e)}
+                                        className="text-gray-400 hover:text-red-600 p-1 transition-colors"
+                                        title="Delete estimate"
+                                    >
+                                        <Trash2 className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    ))}
+                </ProjectRecordsTable>
             )}
         </div>
     );

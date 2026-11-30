@@ -93,6 +93,12 @@ export interface PurchaseOrder {
   updatedAt?: string;
 
   // Account Selection
+  orderedByName?: string;
+  shippingContact?: string;
+  receivingContact?: string;
+  receivedByNames?: string[];
+  shipFrom?: string;
+  shipTo?: string;
   accountId?: string;               // Optional link to bank account
 }
 

@@ -9,7 +9,10 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import type { ProjectWithId } from '../../services/projects';
 import DashboardHeader from './components/projectDashboard/DashboardHeader';
 import ProjectTabs, { projectTab, type TabType } from './components/projectDashboard/ProjectTabs';
+import ProjectInspections from './components/projectDashboard/ProjectInspections';
 import ProjectWorkOrders from './components/projectDashboard/ProjectWorkOrders';
+import ProjectInventory from './components/projectDashboard/ProjectInventory';
+import ProjectTeam from './components/team/ProjectTeam';
 import ProjectPurchases from './components/projectDashboard/ProjectPurchases';
 import EditProjectModal from './components/modals/EditProjectModal';
 import EstimatesSection from './components/estimates/EstimatesSection';
@@ -26,6 +29,7 @@ const ProjectDashboard: React.FC = () => {
     const goToList = () => navigate('/projects', { state: { projectList: location.state?.projectList } });
     const [error, setError] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [inventoryRevision, setInventoryRevision] = useState(0);
     const [revision, setRevision] = useState(0);
     const [project, setProject] = useState<ProjectWithId | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -240,6 +244,22 @@ const ProjectDashboard: React.FC = () => {
                             </div>
                         </div>
 
+                        <div className="grid gap-4 text-sm sm:grid-cols-2">
+                            <div className="space-y-2">
+                                <h3 className="font-semibold">Locations</h3>
+                                {[project.serviceAddress, ...(project.additionalLocations ?? [])].map((site, index) => (
+                                    <p key={index} className="break-words">
+                                        <span className="font-medium">{index === 0 ? 'Primary' : `Additional location ${index}`}</span>
+                                        {' · '}{[site.address, site.address2, site.city, site.state, site.zipCode].filter(Boolean).join(', ')}
+                                    </p>
+                                ))}
+                            </div>
+                            {!!project.workers?.length && <div className="space-y-2">
+                                <h3 className="font-semibold">Workers</h3>
+                                <p>{project.workers.map(worker => worker.name).join(', ')}</p>
+                            </div>}
+                        </div>
+
                         {project.notes && (
                             <div className="space-y-2">
                                 <h3 className="font-semibold text-gray-900">Notes</h3>
@@ -303,14 +323,33 @@ const ProjectDashboard: React.FC = () => {
                     </div>
                 )}
 
+                {activeTab === 'inspections' && <ProjectInspections key={project.id} projectId={project.id}
+                    canWrite={canPerform('write:projects') && !project.archivedAt} />}
                 {activeTab === 'work-orders' && <ProjectWorkOrders key={project.id} projectId={project.id} />}
-                {activeTab === 'inventory' && <ProjectPurchases key={project.id} projectId={project.id} />}
-
-                {activeTab === 'team' && (
-                    <p className="text-gray-500">Team scheduling, GPS and timecards are not connected to projects yet.</p>
+                {activeTab === 'inventory' && (
+                    <div key={project.id} className="grid gap-6 lg:grid-cols-2">
+                        <ProjectInventory projectId={project.id} archived={!!project.archivedAt} revision={inventoryRevision}
+                            onSaved={() => setInventoryRevision(value => value + 1)} />
+                        <div className="min-w-0 border-t pt-6 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                            <ProjectPurchases key={query.get('orderId') ?? 'all'} projectId={project.id}
+                                orderId={query.get('orderId')} revision={inventoryRevision} />
+                        </div>
+                    </div>
                 )}
+                {activeTab === 'shipments' && <ProjectPurchases key={`shipping:${project.id}:${query.get('orderId') ?? 'all'}`}
+                    projectId={project.id} orderId={query.get('orderId')} shipping
+                    canEdit={!project.archivedAt && canPerform('write:purchasing')} />}
 
-                {!['overview', 'estimates', 'work-orders', 'inventory', 'team'].includes(activeTab) && (
+                {activeTab === 'team' && <ProjectTeam key={project.id} projectId={project.id}
+                    canAdd={canPerform('write:projects') && !project.archivedAt} onAdded={() => {
+                        void getProjectById(project.id).then(result => {
+                            if (result.success && result.data) {
+                                setProject(current => current?.id === project.id ? result.data! : current);
+                            }
+                        });
+                    }} />}
+
+                {!['overview', 'estimates', 'work-orders', 'inventory', 'shipments', 'team', 'inspections'].includes(activeTab) && (
                     <div className="text-center py-12">
                         <p className="text-gray-500 mb-4">
                             This section is coming soon

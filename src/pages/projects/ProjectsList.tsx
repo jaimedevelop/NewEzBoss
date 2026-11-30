@@ -12,7 +12,6 @@ import {
 import { useAuthContext } from '../../contexts/AuthContext';
 import { getProjectPage } from '../../services/projects';
 import { ApiError } from '../../services/clients/clientsApi';
-import CreateProjectModal from './components/modals/CreateProjectModal';
 import VariableHeader from '../../mainComponents/ui/VariableHeader';
 
 type ListFilters = { scope: string; search: string; status: string; page: number; archived?: boolean };
@@ -29,7 +28,6 @@ const ProjectsList: React.FC = () => {
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [revision, setRevision] = useState(0);
-    const [showCreateModal, setShowCreateModal] = useState(false);
     const projects = result?.items ?? [];
 
     const changeFilters = (changes: Partial<ListFilters>) => {
@@ -105,7 +103,7 @@ const ProjectsList: React.FC = () => {
                 rightAction={{
                     label: "New Project",
                     capability: 'write:projects',
-                    onClick: () => { if (canPerform('write:projects')) setShowCreateModal(true); },
+                    onClick: () => { if (canPerform('write:projects')) navigate('/projects/new', { state: { projectList: filters } }); },
                     Icon: Plus
                 }}
             />
@@ -272,17 +270,6 @@ const ProjectsList: React.FC = () => {
                 </nav>
             )}
 
-            {/* Create Project Modal */}
-            {showCreateModal && (
-                <CreateProjectModal
-                    onClose={() => setShowCreateModal(false)}
-                    onCreated={() => {
-                        setShowCreateModal(false);
-                        changeFilters({ page: 1, archived: false });
-                        setRevision(value => value + 1);
-                    }}
-                />
-            )}
         </div>
     );
 };

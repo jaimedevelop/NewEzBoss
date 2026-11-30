@@ -73,6 +73,8 @@ export interface Project {
     clientEmail?: string | null;
     clientPhone?: string | null;
     serviceAddress: ServiceAddress;
+    additionalLocations?: ServiceAddress[];
+    workers?: { id: string; name: string }[];
 
     // Timeline
     startDate: string;               // YYYY-MM-DD format
