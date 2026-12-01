@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ApiError } from '../../../../services/estimates/estimatesApi';
 import { fromApi, purchasingRequest } from '../../../../services/purchasing/purchasing.api';
@@ -52,9 +52,11 @@ export default function ProjectPurchases({ projectId, orderId, revision = 0, shi
                     <ul className="divide-y divide-gray-200">
                         {result.rows.map(order => (
                             <li key={order.id} className="space-y-2 py-3">
-                                <Link className="font-semibold text-orange-700 hover:underline"
-                                    to={`/purchasing?${new URLSearchParams({ poId: order.id })}`}>{order.poNumber}</Link>
-                                <p className="text-sm capitalize text-gray-600">{order.status === 'pending' ? 'Draft' : order.status.replace(/-/g, ' ')}</p>
+                                {shipping ? <ShippingStatusPreview order={order} /> : <>
+                                    <Link className="font-semibold text-orange-700 hover:underline"
+                                        to={`/purchasing?${new URLSearchParams({ poId: order.id })}`}>{order.poNumber}</Link>
+                                    <p className="text-sm capitalize text-gray-600">{order.status === 'pending' ? 'Draft' : order.status.replace(/-/g, ' ')}</p>
+                                </>}
                                 <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
                                     <OrderDetail label="Supplier" value={order.supplier} />
                                     <OrderDetail label="Cost" value={new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(order.total)} />
@@ -71,10 +73,10 @@ export default function ProjectPurchases({ projectId, orderId, revision = 0, shi
                                     <Link className="text-orange-700 underline"
                                         to={`?tab=shipments&orderId=${encodeURIComponent(order.id)}`}>Shipping & Receiving</Link>
                                 </div>}
-                                <details className="text-sm">
-                                    <summary className="cursor-pointer">Ordered and received quantities</summary>
+                                <details className="text-sm" open={!!orderId || undefined}>
+                                    <summary className="cursor-pointer">{order.status === 'pending' ? 'Draft items' : 'Ordered and received quantities'}</summary>
                                     <ul className="space-y-1 py-2">
-                                        {order.items.map(item => <li key={item.id}>{item.productName} · {item.quantityReceived} of {item.quantityOrdered} received</li>)}
+                                        {order.items.map(item => <li key={item.id}>{item.productName} · {order.status === 'pending' ? `Quantity ${item.quantityOrdered}` : `${item.quantityReceived} of ${item.quantityOrdered} received`}</li>)}
                                     </ul>
                                 </details>
                             </li>
@@ -91,6 +93,47 @@ export default function ProjectPurchases({ projectId, orderId, revision = 0, shi
             )}
         </section>
     );
+}
+
+function ShippingStatusPreview({ order }: { order: PurchaseOrderWithId }) {
+    const id = useId();
+    const [hovered, setHovered] = useState(false);
+    const [tapped, setTapped] = useState(false);
+    const open = hovered || tapped;
+    const status: string = order.status;
+    const label = status === 'pending' ? 'Not ordered'
+        : status === 'received' ? 'Delivered'
+        : status === 'shipped' ? 'Shipped'
+        : status === 'cancelled' ? 'Cancelled'
+        : 'Ordered';
+
+    return <div className="relative flex flex-wrap items-center justify-between gap-2"
+        onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true); }}
+        onPointerLeave={() => setHovered(false)}
+        onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setTapped(false);
+        }}
+        onKeyDown={event => {
+            if (event.key === 'Escape' && open) {
+                event.stopPropagation();
+                setHovered(false);
+                setTapped(false);
+            }
+        }}>
+        <Link className="font-semibold text-orange-700 hover:underline"
+            to={`/purchasing?${new URLSearchParams({ poId: order.id })}`}>{order.poNumber}</Link>
+        <button type="button" className="rounded-full bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-800"
+            aria-label={`${label}, shipping status`} aria-expanded={open} aria-controls={id}
+            onClick={() => { setTapped(!tapped); setHovered(false); }}>
+            {label}
+        </button>
+        <div id={id} hidden={!open} className="absolute right-0 top-full z-10 w-max max-w-[calc(100vw-3rem)] pt-1">
+            <dl className="rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm shadow-lg">
+                <dt className="text-gray-600">Status</dt>
+                <dd className="font-medium text-gray-900">{label}</dd>
+            </dl>
+        </div>
+    </div>;
 }
 
 function OrderDetail({ label, value }: { label: string; value?: string }) {

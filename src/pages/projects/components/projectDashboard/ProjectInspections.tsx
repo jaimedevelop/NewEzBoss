@@ -1,9 +1,19 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { clientsApiRequest } from '../../../../services/clients/clientsApi';
 
 type InspectionType = 'previous' | 'upcoming';
+const statuses = {
+    '': { label: 'Pending', color: 'bg-gray-100 text-gray-800' },
+    passed: { label: 'Passed', color: 'bg-green-100 text-green-900' },
+    needs_work: { label: 'Need Work', color: 'bg-yellow-100 text-yellow-900' },
+    failed: { label: 'Failed', color: 'bg-red-100 text-red-900' },
+};
 type Inspection = {
+    inspectionName: string;
+    inspectionReason: string;
+    status: keyof typeof statuses;
+    failureReason: string;
     id: string;
     inspectorName: string;
     location: string;
@@ -14,7 +24,7 @@ type Inspection = {
     hasPunchList: boolean;
 };
 type Draft = Omit<Inspection, 'hasPunchList' | 'inspectionType'> & { inspectionType: InspectionType; editing: boolean };
-type Entry = { id: string; text: string; completed?: boolean };
+type Entry = { id: string; text: string; name?: string; location?: string; completed?: boolean };
 
 const labels = { previous: 'Previous Inspection', upcoming: 'Upcoming Inspection' };
 const input = 'block w-full rounded-lg border border-gray-300 p-2 mt-1';
@@ -41,7 +51,6 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
     const [draft, setDraft] = useState<Draft>();
     const [entries, setEntries] = useState<{ id: string; punch: boolean }>();
     const editor = useRef<HTMLFormElement>(null);
-    const fields = useId();
 
     useEffect(() => {
         if (draft?.id) editor.current?.focus();
@@ -60,21 +69,26 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
 
     const openDraft = (row?: Inspection) => {
         setError('');
-        setDraft(row ? { ...row, inspectionType: typeOf(row), editing: true } : {
+        if (row) {
+            const { hasPunchList, ...editable } = row;
+            setDraft({ ...editable, status: row.status ?? '', inspectionType: typeOf(row), editing: true });
+            return;
+        }
+        setDraft({
             id: crypto.randomUUID(), inspectorName: '', location: '', scheduledDate: today(),
-            inspectionType: 'upcoming', notes: '', requiredItems: '', editing: false,
+            inspectionType: 'upcoming', inspectionName: '', inspectionReason: '', status: '', failureReason: '', notes: '', requiredItems: '', editing: false,
         });
     };
 
     const saveDraft = async () => {
         if (!draft || saving) return;
-        const { editing, id, inspectorName, location, scheduledDate, inspectionType, notes, requiredItems } = draft;
+        const { editing, id, scheduledDate, inspectionType, ...details } = draft;
         setSaving(true);
         setError('');
         try {
             const saved = editing
-                ? await write<Inspection>(`${path}/${id}`, 'PATCH', { notes, requiredItems })
-                : await write<Inspection>(path, 'POST', { id, inspectorName, location, scheduledDate, inspectionType, notes, requiredItems });
+                ? await write<Inspection>(`${path}/${id}`, 'PATCH', details)
+                : await write<Inspection>(path, 'POST', { ...details, id, scheduledDate, inspectionType });
             setRows(current => [...(current ?? []).filter(row => row.id !== saved.id), saved]);
             setDraft(undefined);
         } catch (error) {
@@ -132,25 +146,31 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
                                         onClick={() => setDraft({ ...draft, inspectionType: type })}>{labels[type]}</button>
                                 ))}
                             </div>
-                            <label className="block">Inspector name<input className={input} required maxLength={250} value={draft.inspectorName}
-                                onChange={event => setDraft({ ...draft, inspectorName: event.target.value })} /></label>
                             <label className="block">Date<input className={input} type="date" required min="0001-01-01" max="9999-12-31"
                                 value={draft.scheduledDate} onChange={event => setDraft({ ...draft, scheduledDate: event.target.value })} /></label>
-                            <label className="block">Location (optional)<input className={input} maxLength={250} value={draft.location}
-                                onChange={event => setDraft({ ...draft, location: event.target.value })} /></label>
                         </>}
-                        <div>
-                            <label htmlFor={`${fields}-notes`}>Notes</label>
-                            <textarea id={`${fields}-notes`} className={input} rows={3} maxLength={4000} value={draft.notes}
-                                onChange={event => setDraft({ ...draft, notes: event.target.value })} />
+                        <div className="grid grid-cols-2 gap-3">
+                            <label>Inspection Name<input className={input} required maxLength={250} value={draft.inspectionName}
+                                onChange={event => setDraft({ ...draft, inspectionName: event.target.value })} /></label>
+                            <label>Inspector Name<input className={input} required maxLength={250} value={draft.inspectorName}
+                                onChange={event => setDraft({ ...draft, inspectorName: event.target.value })} /></label>
                         </div>
-                        <div>
-                            <label htmlFor={`${fields}-required`}>Required Items</label>
-                            <textarea id={`${fields}-required`} className={input} rows={3} maxLength={4000} value={draft.requiredItems}
-                                onChange={event => setDraft({ ...draft, requiredItems: event.target.value })} />
-                        </div>
+                        <label className="block">Reason for inspection<textarea className={input} maxLength={4000} value={draft.inspectionReason}
+                            onChange={event => setDraft({ ...draft, inspectionReason: event.target.value })} /></label>
+                        <label className="block">Location<input className={input} required maxLength={250} value={draft.location}
+                            onChange={event => setDraft({ ...draft, location: event.target.value })} /></label>
+                        <label className="block">Required Items<textarea className={input} rows={3} maxLength={4000} value={draft.requiredItems}
+                            onChange={event => setDraft({ ...draft, requiredItems: event.target.value })} /></label>
+                        <label className="block">Note<textarea className={input} rows={3} maxLength={4000} value={draft.notes}
+                            onChange={event => setDraft({ ...draft, notes: event.target.value })} /></label>
+                        <label className="block">Status<select className={`${input} ${statuses[draft.status].color}`} value={draft.status}
+                            onChange={event => setDraft({ ...draft, status: event.target.value as Inspection['status'] })}>
+                            {Object.entries(statuses).map(([value, status]) => <option key={value} value={value}>{status.label}</option>)}
+                        </select></label>
+                        {draft.status === 'failed' && <label className="block">Failure Reason<textarea className={input} required maxLength={4000} value={draft.failureReason}
+                            onChange={event => setDraft({ ...draft, failureReason: event.target.value })} /></label>}
                         <div className="flex flex-wrap gap-2">
-                            <button className={primary} disabled={!draft.editing && !draft.inspectorName.trim()}>{saving ? 'Saving…' : 'Save Inspection'}</button>
+                            <button className={primary} disabled={!draft.inspectorName.trim() || !draft.inspectionName.trim() || !draft.location.trim() || (draft.status === 'failed' && !draft.failureReason.trim())}>{saving ? 'Saving…' : 'Save Inspection'}</button>
                             <button type="button" className={secondary} onClick={() => { setDraft(undefined); setError(''); }}>Cancel</button>
                         </div>
                     </fieldset>
@@ -159,14 +179,19 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
             {rows?.length === 0 && !draft && <p>No inspections yet.</p>}
             {sortedRows.map(row => (
                 <article key={row.id} className="space-y-2 rounded-lg border bg-white p-4 break-words">
-                    <h3 className="font-semibold">{labels[typeOf(row)]}</h3>
+                    <h3 className="font-semibold">{row.inspectionName || labels[typeOf(row)]}</h3>
+                    <span className={`inline-block rounded-full px-2 py-1 text-sm ${(statuses[row.status] ?? statuses['']).color}`}>
+                        {(statuses[row.status] ?? statuses['']).label}
+                    </span>
+                    {row.inspectionReason && <p className="whitespace-pre-wrap">{row.inspectionReason}</p>}
+                    {row.status === 'failed' && <p className="whitespace-pre-wrap">Failure Reason: {row.failureReason}</p>}
                     {row.inspectorName && <p>{row.inspectorName}</p>}
                     <time dateTime={row.scheduledDate}>{row.scheduledDate}</time>
                     {row.location && <p>{row.location}</p>}
-                    {row.notes && <div><h4 className="font-medium">Notes</h4><p className="whitespace-pre-wrap">{row.notes}</p></div>}
+                    {row.notes && <div><h4 className="font-medium">Note</h4><p className="whitespace-pre-wrap">{row.notes}</p></div>}
                     {row.requiredItems && <div><h4 className="font-medium">Required Items</h4><p className="whitespace-pre-wrap">{row.requiredItems}</p></div>}
                     <div className="flex flex-wrap gap-2 pt-2">
-                        {canWrite && !draft && <button className={secondary} disabled={saving} onClick={() => openDraft(row)}>Edit Notes &amp; Required Items</button>}
+                        {canWrite && !draft && <button className={secondary} disabled={saving} onClick={() => openDraft(row)}>Edit Inspection</button>}
                         <button className={secondary} disabled={saving || !!draft} onClick={() => setEntries({ id: row.id, punch: false })}>Update Notes</button>
                         {(row.hasPunchList || canWrite) && <button className={secondary} disabled={saving || !!draft} onClick={() => void openPunchList(row)}>
                             {row.hasPunchList ? 'Open Punch List' : 'Create punchlist'}
@@ -178,9 +203,13 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
     );
 }
 
-function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; punch: boolean; canWrite: boolean; onBack: () => void }) {
+export function ProjectPunchList({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
+    return <InspectionEntries path={`/projects/${encodeURIComponent(projectId)}/punch-list/notes`} punch canWrite={canWrite} />;
+}
+
+function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; punch: boolean; canWrite: boolean; onBack?: () => void }) {
     const [rows, setRows] = useState<Entry[]>();
-    const [draft, setDraft] = useState<{ id: string; text: string }>();
+    const [draft, setDraft] = useState<{ id: string; text: string; name: string; location: string; item: boolean }>();
     const [error, setError] = useState('');
     const [loadError, setLoadError] = useState('');
     const [saving, setSaving] = useState(false);
@@ -198,15 +227,16 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
     }, [path, revision]);
 
     const save = async (entry?: Entry) => {
-        if (saving || (!entry && !draft?.text.trim())) return;
+        if (saving || (!entry && (!draft?.text.trim() || (draft.item && (!draft.name.trim() || !draft.location.trim()))))) return;
         setSaving(true);
         setError('');
         try {
             if (entry) {
                 const saved = await write<Entry>(`${path}/${entry.id}`, 'PATCH', { completed: !entry.completed });
                 setRows(current => current?.map(row => row.id === saved.id ? saved : row));
-            } else {
-                const saved = await write<Entry>(path, 'POST', { ...draft, ...(punch ? { kind: 'item' } : {}) });
+            } else if (draft) {
+                const { id, text, item, name, location } = draft;
+                const saved = await write<Entry>(path, 'POST', { id, text, ...(item ? { kind: 'item', name, location } : {}) });
                 setRows(current => [saved, ...(current ?? []).filter(row => row.id !== saved.id)]);
                 setDraft(undefined);
             }
@@ -219,31 +249,41 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
 
     return (
         <section className="space-y-4">
-            <button className={secondary} onClick={onBack} disabled={saving}>Back to Inspections</button>
-            <h2 className="text-xl font-bold">{punch ? 'Inspection Punch List' : 'Update Notes'}</h2>
+            {onBack && <button className={secondary} onClick={onBack} disabled={saving}>Back to Inspections</button>}
+            <h2 className="text-xl font-bold">{punch ? (onBack ? 'Inspection Punch List' : 'Punch-list') : 'Update Notes'}</h2>
             {loadError ? <p role="alert">{loadError} <button className="underline" onClick={() => setRevision(value => value + 1)}>Retry</button></p>
                 : !rows && <p role="status">Loading…</p>}
             {error && <p role="alert" className="text-red-700">{error}</p>}
-            {rows?.length === 0 && <p>{punch ? 'No punch-list items yet.' : 'No update notes yet.'}</p>}
-            {rows && canWrite && !draft && <button className={primary} onClick={() => setDraft({ id: crypto.randomUUID(), text: '' })}>
-                {punch ? 'Add Punch-list Item' : 'Add Update Note'}
-            </button>}
+            {rows && (punch ? !rows.some(entry => entry.completed !== undefined) : rows.length === 0) &&
+                <p>{punch ? 'No punch-list items yet.' : 'No update notes yet.'}</p>}
+            {rows && canWrite && !draft && <div className="flex flex-wrap gap-2">
+                {punch && <button className={primary} onClick={() => setDraft({ id: crypto.randomUUID(), text: '', name: '', location: '', item: true })}>Add Punch-list Item</button>}
+                {(!punch || !onBack) && <button className={punch ? secondary : primary}
+                    onClick={() => setDraft({ id: crypto.randomUUID(), text: '', name: '', location: '', item: false })}>Add Update Note</button>}
+            </div>}
             {draft && canWrite && <form className="space-y-2" onSubmit={event => { event.preventDefault(); void save(); }}>
-                <label className="block">{punch ? 'What needs to be done?' : 'Update Note'}
+                {draft.item && <>
+                    <label className="block">Name<input className={input} required maxLength={250} value={draft.name} disabled={saving}
+                        onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
+                    <label className="block">Location<input className={input} required maxLength={250} value={draft.location} disabled={saving}
+                        onChange={event => setDraft({ ...draft, location: event.target.value })} /></label>
+                </>}
+                <label className="block">{draft.item ? 'Reason' : 'Update Note'}
                     <textarea className={input} rows={3} required maxLength={4000} value={draft.text} disabled={saving}
                         onChange={event => setDraft({ ...draft, text: event.target.value })} />
                 </label>
                 <div className="flex flex-wrap gap-2">
-                    <button className={primary} disabled={saving || !draft.text.trim()}>{punch ? 'Save Item' : 'Save Note'}</button>
+                    <button className={primary} disabled={saving || !draft.text.trim() || (draft.item && (!draft.name.trim() || !draft.location.trim()))}>{draft.item ? 'Save Item' : 'Save Note'}</button>
                     <button type="button" className={secondary} disabled={saving} onClick={() => { setDraft(undefined); setError(''); }}>Cancel</button>
                 </div>
             </form>}
             {rows?.map(entry => <article key={entry.id} className="space-y-2 rounded-lg border bg-white p-4 break-words">
-                <p className="whitespace-pre-wrap">{entry.text}</p>
-                {punch && <p>{entry.completed ? 'Ready' : 'Open'}</p>}
-                {punch && canWrite && <button className={secondary} disabled={saving} onClick={() => void save(entry)}>
-                    {entry.completed ? 'Reopen' : 'Mark Ready'}
-                </button>}
+                {entry.completed !== undefined && <label className="flex items-center gap-2 font-semibold">
+                    <input type="checkbox" checked={entry.completed} disabled={!canWrite || saving} onChange={() => void save(entry)} />
+                    <span className={entry.completed ? 'line-through' : ''}>{entry.name || entry.text}</span>
+                </label>}
+                {entry.location && <p>{entry.location}</p>}
+                {(entry.name || entry.completed === undefined) && <p className="whitespace-pre-wrap">{entry.text}</p>}
             </article>)}
         </section>
     );

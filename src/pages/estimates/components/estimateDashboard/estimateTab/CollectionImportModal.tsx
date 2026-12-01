@@ -1,6 +1,6 @@
 // src/pages/estimates/components/estimateDashboard/CollectionImportModal.tsx
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useId, useState, useEffect, useRef, useCallback } from 'react';
 import { X, FolderOpen, Package, Briefcase, Wrench, Truck, ChevronRight, ChevronDown, Search, ImageOff } from 'lucide-react';
 import { useAuthContext } from '../../../../../contexts/AuthContext';
 import { getCollection, getCollections } from '../../../../../services/collections';
@@ -12,6 +12,7 @@ import type { LineItem } from '../../../../../services/estimates';
 interface CollectionImportModalProps {
   isOpen: boolean;
   onClose: () => void;
+  productsOnly?: boolean;
   onImport: (items: LineItem[]) => void | Promise<void>;
 }
 
@@ -39,8 +40,10 @@ const CollectionCoverThumbnail: React.FC<{ src?: string; name: string }> = ({ sr
 export const CollectionImportModal: React.FC<CollectionImportModalProps> = ({
   isOpen,
   onClose,
-  onImport
+  onImport,
+  productsOnly = false
 }) => {
+  const titleId = useId();
   const { currentUser } = useAuthContext();
   const [collections, setCollections] = useState<Collection[]>([]);
   const [detailsById, setDetailsById] = useState<Record<string, CollectionDetailState>>({});
@@ -104,12 +107,15 @@ export const CollectionImportModal: React.FC<CollectionImportModalProps> = ({
       if (!result.success || !result.data) {
         throw new Error(getErrorMessage(result.error, 'Could not load collection details.'));
       }
-      const inventory = await getCollectionImportInventory(result.data);
-      const lineItems = convertCollectionToLineItems(result.data, inventory);
+      const collection = productsOnly
+        ? { ...result.data, laborSelections: {}, toolSelections: {}, equipmentSelections: {} }
+        : result.data;
+      const inventory = await getCollectionImportInventory(collection);
+      const lineItems = convertCollectionToLineItems(collection, inventory);
       if (session.current !== requestSession) return;
       setDetailsById(prev => ({
         ...prev,
-        [collectionId]: { status: 'ready', collection: result.data!, lineItems }
+        [collectionId]: { status: 'ready', collection, lineItems }
       }));
     } catch (error) {
       console.error('Error loading collection details:', error);
@@ -122,7 +128,7 @@ export const CollectionImportModal: React.FC<CollectionImportModalProps> = ({
     } finally {
       if (session.current === requestSession) detailRequests.current.delete(collectionId);
     }
-  }, []);
+  }, [productsOnly]);
 
   useEffect(() => {
     if (isOpen && expandedId && !detailsById[expandedId]) {
@@ -202,15 +208,17 @@ export const CollectionImportModal: React.FC<CollectionImportModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col">
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b">
           <div className="flex items-center gap-3">
             <FolderOpen className="h-6 w-6 text-orange-600" />
-            <h2 className="text-xl font-semibold">Import Collection</h2>
+            <h2 id={titleId} className="text-xl font-semibold">Import Collection</h2>
           </div>
           <button
             onClick={onClose}
+            disabled={importingId !== null}
+            aria-label="Close import collection"
             className="text-gray-400 hover:text-gray-600"
           >
             <X className="h-6 w-6" />
@@ -352,13 +360,15 @@ export const CollectionImportModal: React.FC<CollectionImportModalProps> = ({
                           </div>
                         </div>
 
+                        {productsOnly && detail?.status === 'ready' && !detail.lineItems.length &&
+                          <p className="text-sm text-gray-600">This collection has no products to add.</p>}
                         {/* Import Button */}
                         {importError && (
                           <p className="text-sm text-red-700" role="alert">{importError}</p>
                         )}
                         <button
                           onClick={() => collection.id && void handleImport(collection.id)}
-                          disabled={!detailedCollection || importingId !== null}
+                          disabled={!detailedCollection || importingId !== null || (productsOnly && (detail?.status !== 'ready' || !detail.lineItems.length))}
                           className="w-full py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-medium transition-colors"
                         >
                           {importingId === collection.id ? 'Importing...' : 'Import Collection'}
@@ -378,6 +388,7 @@ export const CollectionImportModal: React.FC<CollectionImportModalProps> = ({
         <div className="p-6 border-t">
           <button
             onClick={onClose}
+            disabled={importingId !== null}
             className="px-4 py-2 text-gray-700 hover:text-gray-900"
           >
             Cancel

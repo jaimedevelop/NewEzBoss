@@ -9,13 +9,14 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import type { ProjectWithId } from '../../services/projects';
 import DashboardHeader from './components/projectDashboard/DashboardHeader';
 import ProjectTabs, { projectTab, type TabType } from './components/projectDashboard/ProjectTabs';
-import ProjectInspections from './components/projectDashboard/ProjectInspections';
+import ProjectInspections, { ProjectPunchList } from './components/projectDashboard/ProjectInspections';
 import ProjectWorkOrders from './components/projectDashboard/ProjectWorkOrders';
 import ProjectInventory from './components/projectDashboard/ProjectInventory';
 import ProjectTeam from './components/team/ProjectTeam';
 import ProjectPurchases from './components/projectDashboard/ProjectPurchases';
 import EditProjectModal from './components/modals/EditProjectModal';
 import EstimatesSection from './components/estimates/EstimatesSection';
+import AddExistingEstimate from './components/estimates/AddExistingEstimate';
 import ChangeOrdersSection from './components/estimates/ChangeOrdersSection';
 import PayAppsSection from './components/estimates/PayAppsSection';
 
@@ -25,12 +26,14 @@ const ProjectDashboard: React.FC = () => {
     const { projectId } = useParams<{ projectId: string }>();
     const navigate = useNavigate();
     const location = useLocation();
+    const [showOrderCatalog, setShowOrderCatalog] = useState(false);
     const { canPerform } = useAuthContext();
     const goToList = () => navigate('/projects', { state: { projectList: location.state?.projectList } });
     const [error, setError] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [inventoryRevision, setInventoryRevision] = useState(0);
     const [revision, setRevision] = useState(0);
+    const [estimatesRevision, setEstimatesRevision] = useState(0);
     const [project, setProject] = useState<ProjectWithId | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [query, setQuery] = useSearchParams();
@@ -39,6 +42,13 @@ const ProjectDashboard: React.FC = () => {
     const estimatesSubTab = documentTab === 'change-orders' || documentTab === 'invoices' ? documentTab : 'all';
     const setActiveTab = (tab: TabType) => setQuery(tab === 'overview' ? {} : { tab }, { state: location.state });
     const setEstimatesSubTab = (documents: EstimatesSubTab) => setQuery({ tab: 'estimates', documents }, { state: location.state });
+    const openProjectDraft = (id: string) => {
+        setInventoryRevision(value => value + 1);
+        setQuery({ tab: 'inventory', orderId: id, draft: 'true' }, { state: location.state, replace: true });
+        if (!window.matchMedia('(min-width: 1024px)').matches) {
+            document.getElementById('project-purchasing')?.scrollIntoView({ block: 'start' });
+        }
+    };
     const [showEditModal, setShowEditModal] = useState(false);
     const [actionPending, setActionPending] = useState(false);
     useEffect(() => {
@@ -277,10 +287,16 @@ const ProjectDashboard: React.FC = () => {
                             Estimates & Billing
                         </h2>
                         {!project.archivedAt && canPerform('write:estimates') && canPerform('read:estimates') && (
-                            <Link to={`/estimates/new?projectId=${encodeURIComponent(project.id)}`}
-                                className="inline-block rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white">
-                                Create estimate draft
-                            </Link>
+                            <div className="flex flex-wrap gap-2">
+                                <Link to={`/estimates/new?projectId=${encodeURIComponent(project.id)}`}
+                                    className="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white">
+                                    New Estimate
+                                </Link>
+                                <AddExistingEstimate key={project.id} projectId={project.id} onAdded={() => {
+                                    setEstimatesSubTab('all');
+                                    setEstimatesRevision(value => value + 1);
+                                }} />
+                            </div>
                         )}
 
                         {/* Sub-tabs for Estimates Section */}
@@ -317,7 +333,7 @@ const ProjectDashboard: React.FC = () => {
                         </div>
 
                         {/* Sub-tab Content */}
-                        {estimatesSubTab === 'all' && <EstimatesSection projectId={projectId!} />}
+                        {estimatesSubTab === 'all' && <EstimatesSection key={estimatesRevision} projectId={projectId!} />}
                         {estimatesSubTab === 'change-orders' && <ChangeOrdersSection projectId={projectId!} />}
                         {estimatesSubTab === 'invoices' && <PayAppsSection projectId={projectId!} />}
                     </div>
@@ -325,10 +341,15 @@ const ProjectDashboard: React.FC = () => {
 
                 {activeTab === 'inspections' && <ProjectInspections key={project.id} projectId={project.id}
                     canWrite={canPerform('write:projects') && !project.archivedAt} />}
+                {activeTab === 'punch-list' && <ProjectPunchList key={project.id} projectId={project.id}
+                    canWrite={canPerform('write:projects') && !project.archivedAt} />}
                 {activeTab === 'work-orders' && <ProjectWorkOrders key={project.id} projectId={project.id} />}
                 {activeTab === 'inventory' && (
-                    <div key={project.id} className="grid gap-6 lg:grid-cols-2">
+                    <div key={project.id} className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                         <ProjectInventory projectId={project.id} archived={!!project.archivedAt} revision={inventoryRevision}
+                            orderId={query.get('draft') === 'true' ? query.get('orderId') ?? undefined : undefined}
+                            onOrderAdded={openProjectDraft} catalog={showOrderCatalog}
+                            onToggleCatalog={() => setShowOrderCatalog(value => !value)}
                             onSaved={() => setInventoryRevision(value => value + 1)} />
                         <div className="min-w-0 border-t pt-6 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                             <ProjectPurchases key={query.get('orderId') ?? 'all'} projectId={project.id}
@@ -349,7 +370,7 @@ const ProjectDashboard: React.FC = () => {
                         });
                     }} />}
 
-                {!['overview', 'estimates', 'work-orders', 'inventory', 'shipments', 'team', 'inspections'].includes(activeTab) && (
+                {!['overview', 'estimates', 'work-orders', 'inventory', 'shipments', 'team', 'inspections', 'punch-list'].includes(activeTab) && (
                     <div className="text-center py-12">
                         <p className="text-gray-500 mb-4">
                             This section is coming soon

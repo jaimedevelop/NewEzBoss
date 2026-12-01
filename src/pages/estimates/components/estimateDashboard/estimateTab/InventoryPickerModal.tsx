@@ -1,6 +1,6 @@
 // src/pages/estimates/components/estimateDashboard/InventoryPickerModal.tsx
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useId, useState, useEffect, useMemo, useRef } from 'react';
 import { X, Package, Briefcase, Wrench, Truck, Search, Plus, Check } from 'lucide-react';
 import { useAuthContext } from '../../../../../contexts/AuthContext';
 import { getProducts } from '../../../../../services/inventory/products';
@@ -139,6 +139,7 @@ export const InventoryPickerModal: React.FC<InventoryPickerModalProps> = ({
   onAddItems,
   allowedTypes
 }) => {
+  const titleId = useId();
   const { currentUser } = useAuthContext();
   const [selectedType, setSelectedType] = useState<InventoryType | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -498,19 +499,19 @@ export const InventoryPickerModal: React.FC<InventoryPickerModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[85vh] flex flex-col">
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[85vh] flex flex-col">
 
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b">
           <div className="flex items-center gap-3">
-            <h2 className="text-xl font-semibold">Add From Inventory</h2>
+            <h2 id={titleId} className="text-xl font-semibold">Add From Inventory</h2>
             {addedItems.length > 0 && (
               <span className="px-2 py-1 bg-white text-black border border-gray-300 rounded-full text-sm font-medium">
                 {addedItems.length} added
               </span>
             )}
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+          <button onClick={onClose} disabled={isSubmitting} aria-label="Close add from inventory" className="text-gray-400 hover:text-gray-600">
             <X className="h-6 w-6" />
           </button>
         </div>
@@ -658,7 +659,7 @@ export const InventoryPickerModal: React.FC<InventoryPickerModalProps> = ({
         {/* Footer */}
         <div className="flex items-center justify-between p-6 border-t">
           {submitError && <p className="mr-4 text-sm text-red-700" role="alert">{submitError}</p>}
-          <button onClick={onClose} className="px-4 py-2 text-gray-700 hover:text-gray-900">
+          <button onClick={onClose} disabled={isSubmitting} className="px-4 py-2 text-gray-700 hover:text-gray-900">
             Cancel
           </button>
           <button
