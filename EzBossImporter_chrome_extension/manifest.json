@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EzBoss Product Importer",
-  "version": "3.1",
+  "version": "3.2",
   "description": "Import products directly from Home Depot, Lowe's, Ferguson, and Hydrologic into EzBoss",
   "permissions": [
     "contextMenus",

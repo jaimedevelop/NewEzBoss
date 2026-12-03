@@ -1,11 +1,10 @@
 import ModalPortal from '../../../../../mainComponents/ui/ModalPortal';
 import { EzBossLoader } from '../../../../../mainComponents/ui/EzBossLoader';
 import BusinessActionButton from '../../../../../mainComponents/ui/BusinessActionButton';
-import React, { useState } from 'react';
-import { X, Search, Store, } from 'lucide-react';
-import { searchStoreProducts, type StoreResult } from '../../../../../services/inventory/store';
-
-
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Search, Store } from 'lucide-react';
+import { searchStoreProducts, type StoreResult, type SupportedStore } from '../../../../../services/inventory/store';
+import { parseStoreImport, STORE_IMPORT_REQUEST, STORE_IMPORT_RESULT, storeBrowseUrl, storeNames } from '../../../../../services/inventory/store/storeImporter';
 
 interface AddFromStoreModalProps {
     isOpen: boolean;
@@ -23,15 +22,68 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
     const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
     const [isSearching, setIsSearching] = useState(false);
     const [hasSearched, setHasSearched] = useState(false);
-    const [storeUrl, setStoreUrl] = useState<string>();
     const [error, setError] = useState('');
 
+    const [store, setStore] = useState<SupportedStore>('home_depot');
+    const [waiting, setWaiting] = useState(false);
+    const requestId = useRef<string | null>(null);
+    const searchGeneration = useRef(0);
+    const storeName = storeNames[store];
+
+    const clearImport = () => {
+        requestId.current = null;
+        sessionStorage.removeItem(STORE_IMPORT_REQUEST);
+        sessionStorage.removeItem(STORE_IMPORT_RESULT);
+        setWaiting(false);
+    };
+
+    useEffect(() => {
+        if (!isOpen) {
+            sessionStorage.removeItem(STORE_IMPORT_REQUEST);
+            sessionStorage.removeItem(STORE_IMPORT_RESULT);
+            return;
+        }
+        const readImport = () => {
+            if (!requestId.current) return;
+            const raw = sessionStorage.getItem(STORE_IMPORT_RESULT);
+            if (!raw) return;
+            const item = parseStoreImport(raw, requestId.current, store);
+            clearImport();
+            if (!item) {
+                setError('Product details could not be read. Open the store product page and try again.');
+                return;
+            }
+            setResults([item]);
+            setSelectedItemId(item.itemId);
+            setError('');
+        };
+        const timer = window.setInterval(readImport, 500);
+        window.addEventListener('focus', readImport);
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener('focus', readImport);
+            sessionStorage.removeItem(STORE_IMPORT_REQUEST);
+            sessionStorage.removeItem(STORE_IMPORT_RESULT);
+            requestId.current = null;
+        };
+    }, [isOpen, store]);
+
     if (!isOpen) return null;
+
+    const openStore = () => {
+        clearImport();
+        const id = crypto.randomUUID();
+        requestId.current = id;
+        sessionStorage.setItem(STORE_IMPORT_REQUEST, JSON.stringify({ id, store, expiresAt: Date.now() + 30 * 60 * 1000 }));
+        setWaiting(true);
+        setError('');
+    };
 
     const handleSearch = async () => {
         if (isSearching || !searchQuery.trim()) return;
         setError('');
-        setStoreUrl(undefined);
+        clearImport();
+        const generation = ++searchGeneration.current;
         setIsSearching(true);
         setHasSearched(false);
         setResults([]);
@@ -40,23 +92,25 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
         try {
             const data = await searchStoreProducts({
                 query: searchQuery,
-                stores: ['home_depot'],
+                stores: [store],
             });
+            if (generation !== searchGeneration.current) return;
             setResults(data.results);
             if (data.errors.length > 0) {
                 setError(data.errors[0].message);
-                setStoreUrl(data.errors[0].storeUrl);
             }
-        } catch (err) {
-            setError('Failed to search for products. Please try again.');
+        } catch {
+            if (generation === searchGeneration.current) setError('Failed to search for products. Please try again.');
         } finally {
-            setIsSearching(false);
-            setHasSearched(true);
+            if (generation === searchGeneration.current) {
+                setIsSearching(false);
+                setHasSearched(true);
+            }
         }
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') handleSearch();
+        if (e.key === 'Enter' && store === 'home_depot') handleSearch();
     };
 
     const handleAdd = () => {
@@ -66,12 +120,15 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
     };
 
     const handleClose = () => {
+        clearImport();
+        searchGeneration.current++;
+        setIsSearching(false);
+        setStore('home_depot');
         setSearchQuery('');
         setResults([]);
         setSelectedItemId(null);
         setHasSearched(false);
         setError('');
-        setStoreUrl(undefined);
         onClose();
     };
 
@@ -91,6 +148,21 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
                 </div>
 
                 <div className="p-6 flex flex-col gap-6">
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                        Store
+                        <select value={store} disabled={isSearching} className="rounded-md border px-2 py-1"
+                            onChange={event => {
+                                clearImport();
+                                setStore(event.target.value as SupportedStore);
+                                setResults([]);
+                                setSelectedItemId(null);
+                                setHasSearched(false);
+                                setError('');
+                            }}>
+                            <option value="home_depot">Home Depot</option>
+                            <option value="lowes">Lowe's</option>
+                        </select>
+                    </label>
                     {/* Search bar */}
                     <div className="flex gap-2">
                         <div className="relative flex-1">
@@ -100,29 +172,34 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
                                 onKeyDown={handleKeyDown}
-                                aria-label="Home Depot product name, SKU, or link"
-                                placeholder="Product name, SKU, or Home Depot link"
+                                aria-label={`${storeName} product name, SKU, or link`}
+                                placeholder="Product name, SKU, or link"
                                 className="w-full pl-9 pr-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent"
                             />
                         </div>
-                        <button
+                        {store === 'home_depot' && <button
                             onClick={handleSearch}
                             disabled={isSearching || !searchQuery.trim()}
                             className="px-4 py-2.5 bg-orange-600 text-white text-sm font-medium rounded-lg hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
                         >
                             {isSearching ? <EzBossLoader className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                             Search
-                        </button>
+                        </button>}
                     </div>
 
-                    {storeUrl && (
-                        <div className="text-sm text-gray-700">
-                            <a href={storeUrl} target="_blank" rel="noreferrer" className="font-semibold text-orange-700 underline">
-                                Open in Home Depot
+                    <div className="text-sm text-gray-700">
+                        {!isSearching && (
+                            <a href={storeBrowseUrl(searchQuery, store)} target="_blank" rel="noopener noreferrer"
+                                onClick={openStore} className="font-semibold text-orange-700 underline">
+                                Open in {storeName}
                             </a>
-                            <p className="mt-1">On desktop Chrome, use the EzBoss Importer to collect supplier details from the product tab.</p>
-                        </div>
-                    )}
+                        )}
+                        <p className="mt-1" role="status">
+                            {waiting
+                                ? 'On the store product page, open EzBoss Product Importer and choose Send Product to Add From Store.'
+                                : 'On desktop Chrome, use EzBoss Product Importer to bring details back from an open store product page.'}
+                        </p>
+                    </div>
                     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
                     {/* Results */}
@@ -141,10 +218,10 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
                             </div>
                         )}
 
-                        {!isSearching && !hasSearched && (
+                        {!isSearching && !hasSearched && !waiting && results.length === 0 && (
                             <div className="flex flex-col items-center justify-center h-48 text-gray-400">
                                 <Search className="w-8 h-8 mb-2 opacity-40" />
-                                <p className="text-sm">Search for products above to see results.</p>
+                                <p className="text-sm">{store === 'home_depot' ? 'Search for products above to see results.' : 'Open Lowe’s to find a product.'}</p>
                             </div>
                         )}
 
@@ -177,7 +254,7 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
                                                 {/* Info */}
                                                 <div className="flex-1 min-w-0">
                                                     <p className="font-medium text-gray-900 text-sm truncate">{item.name}</p>
-                                                    <p className="text-xs text-gray-500 truncate">{[item.brand, item.storeSku ? `Store SKU ${item.storeSku}` : `Internet # ${item.internetNumber ?? item.sku}`, item.modelNumber && `Model ${item.modelNumber}`].filter(Boolean).join(' · ')}</p>
+                                                    <p className="text-xs text-gray-500 truncate">{[item.brand, item.storeSku ? `Store SKU ${item.storeSku}` : item.internetNumber ? `Internet # ${item.internetNumber}` : `SKU ${item.sku}`, item.modelNumber && `Model ${item.modelNumber}`].filter(Boolean).join(' · ')}</p>
                                                     <p className="text-xs text-gray-400 truncate mt-0.5">{item.description}</p>
                                                     {item.existingProductId && <p className="text-xs text-blue-700">Already in inventory</p>}
                                                 </div>

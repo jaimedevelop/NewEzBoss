@@ -1,5 +1,16 @@
 # EzBoss Supplier Data Collector - Installation & Usage Guide
 
+## Add From Store
+
+1. Load this extension folder in desktop Chrome using **Load unpacked** at `chrome://extensions`. If it is already installed unpacked, reload the extension and refresh the store tab.
+2. In EzBoss, open **Products → New Product → Add From Store**. Choose Home Depot or Lowe’s and use **Open in Home Depot** or **Open in Lowe’s**. You can enter a search term, SKU, or product link first.
+3. Open the product listing in the store tab and click **Send Product to Add From Store** in the extension popup.
+4. Back in EzBoss, select **Review product**, verify the listing details, and complete and save the draft.
+
+The extension reads a product page that Chrome has already loaded. A store error or challenge page contains no product details to import. Pricing is optional and can vary by location. The handoff stays in the same Chrome window and expires after 30 minutes.
+
+The web modal is shared across screen sizes. The extension handoff requires desktop Chrome. The native iOS and Android apps and mobile browsers without Chrome extension support can continue using their available store and manual product entry flows.
+
 ## 🎯 What This Extension Does
 
 **NEW WORKFLOW** - Matches your actual process:

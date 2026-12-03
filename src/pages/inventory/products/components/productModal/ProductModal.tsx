@@ -197,7 +197,7 @@ const handleSubmit = async (e: React.FormEvent) => {
       assigned: parseInt(formData.assigned?.toString() || '0'),
       minStock: parseInt(formData.minStock?.toString() || '0'),
       maxStock: parseInt(formData.maxStock?.toString() || '0'),
-      supplier: product?.storeSource ? 'Home Depot' : '',
+      supplier: product?.storeSource ? (product.storeSource.store === 'lowes' ? "Lowe's" : 'Home Depot') : '',
       storeSource: product?.storeSource,
       location: formData.location?.trim() || '',
       lastUpdated: formData.lastUpdated || new Date().toISOString().split('T')[0],
@@ -325,7 +325,7 @@ const handleSubmit = async (e: React.FormEvent) => {
             <div className="p-6 min-h-[300px]">
               {product?.storeSource && (
                 <p className="mb-4 text-sm text-gray-600">
-                  <a href={product.storeSource.sourceUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline">Home Depot listing</a>
+                  <a href={product.storeSource.sourceUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline">{product.storeSource.store === 'lowes' ? "Lowe's" : 'Home Depot'} listing</a>
                   {product.storeSource.internetNumber && ` · Internet # ${product.storeSource.internetNumber}`}
                   {product.storeSource.modelNumber && ` · Model ${product.storeSource.modelNumber}`}
                   {!product.priceEntries?.length && ' · Retail price unavailable'}

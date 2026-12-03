@@ -24,6 +24,7 @@ export interface PriceEntry {
  * Updated with Trade hierarchy: Trade → Section → Category → Subcategory → Type
  */
 export interface ProductStoreSource {
+  store?: 'home_depot' | 'lowes';
   sourceUrl: string;
   internetNumber?: string;
   storeSku?: string | null;

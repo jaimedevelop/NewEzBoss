@@ -20,6 +20,78 @@ function appOrigin(value) {
   try { const u = new URL(value); return ['https://ezboss.pro', 'https://www.ezboss.pro', 'http://localhost:5173'].includes(u.origin) && !u.username && !u.password ? u.origin : null; }
   catch { return null; }
 }
+function activeProductStore(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.port || url.username || url.password) return;
+    if (['homedepot.com', 'www.homedepot.com'].includes(url.hostname) &&
+        /^\/p\/(?:[a-z0-9_-]+\/)?\d{6,12}\/?$/i.test(url.pathname)) return 'home_depot';
+    if (['lowes.com', 'www.lowes.com'].includes(url.hostname) &&
+        /^\/pd\/(?:[a-z0-9_-]+\/)?\d{1,15}\/?$/i.test(url.pathname)) return 'lowes';
+  } catch { /* Unsupported tab. */ }
+}
+
+async function sendStoreProduct() {
+  const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const store = activeProductStore(active?.url);
+  if (!store) return 'Open a Home Depot or Lowe’s product page first.';
+
+  const tabs = await chrome.tabs.query({ currentWindow: true });
+  const targets = [];
+  for (const tab of tabs) {
+    if (!appOrigin(tab.url) || new URL(tab.url).pathname.replace(/\/$/, '') !== '/inventory/products') continue;
+    try {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: (key, origin) => {
+          if (location.origin !== origin || location.pathname.replace(/\/$/, '') !== '/inventory/products') return null;
+          return JSON.parse(sessionStorage.getItem(key));
+        },
+        args: ['ezboss_store_import_request', appOrigin(tab.url)],
+      });
+      const request = frame?.result;
+      if (request?.store === store && typeof request.id === 'string' && request.expiresAt > Date.now()) {
+        targets.push({ tab, request });
+      }
+    } catch { /* The tab may have closed or navigated. */ }
+  }
+  if (!targets.length) return 'In EzBoss, choose Add From Store and open this retailer from the modal.';
+  if (targets.length > 1) return 'Close the extra Add From Store modals and try again.';
+
+  const product = await chrome.tabs.sendMessage(active.id, { action: 'getStoreProduct' }, { frameId: 0 });
+  if (!product || activeProductStore(product.url) !== store || new URL(product.url).pathname !== new URL(active.url).pathname) {
+    return 'No product details found on this page. Open the product listing and try again.';
+  }
+  const { tab, request } = targets[0];
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: (origin, request, product) => {
+      if (location.origin !== origin || location.pathname.replace(/\/$/, '') !== '/inventory/products') return false;
+      const current = JSON.parse(sessionStorage.getItem('ezboss_store_import_request'));
+      if (current?.id !== request.id || current.store !== request.store || current.expiresAt <= Date.now()) return false;
+      sessionStorage.setItem('ezboss_store_import_result', JSON.stringify({ ...product, requestId: request.id }));
+      return true;
+    },
+    args: [appOrigin(tab.url), request, product],
+  });
+  if (!frame?.result) return 'Reopen Add From Store and try again.';
+  await chrome.tabs.update(tab.id, { active: true });
+  window.close();
+}
+
+document.getElementById('sendStoreProduct').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const status = document.getElementById('storeProductStatus');
+  button.disabled = true;
+  try {
+    status.textContent = (await sendStoreProduct()) ?? '';
+  } catch {
+    status.textContent = 'Could not read the product. Refresh the store tab and try again.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
 // Tab switching
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {

@@ -509,6 +509,26 @@ function showToast(message, duration = 3000) {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   console.log('📨 Content script received message:', request);
 
+  if (request.action === "getStoreProduct") {
+    const heading = document.querySelector('main h1, [itemprop="name"] h1, h1')?.textContent.trim();
+    // A product URL alone can also point to an error page. Require product page evidence.
+    const hasProductDetails = document.querySelector('[itemprop="price"], meta[property="og:price:amount"], [data-testid="internet-number"], [data-testid="product-item-number"]') ||
+      [...document.querySelectorAll('script[type="application/ld+json"]')].some(script => {
+        try {
+          const value = JSON.parse(script.textContent);
+          return [value, ...(Array.isArray(value) ? value : value?.['@graph'] ?? [])]
+            .some(entry => entry?.['@type'] === 'Product');
+        } catch { return false; }
+      });
+    if (heading && heading.length <= 500 && hasProductDetails) {
+      const { url, sku, price, imageUrl } = extractProductData();
+      sendResponse({ url, sku: sku.slice(0, 200), price: price.slice(0, 32), imageUrl: imageUrl.slice(0, 2048), name: heading });
+    } else {
+      sendResponse(null);
+    }
+    return;
+  }
+
   if (request.action === "getProductData") {
     const productData = extractProductData();
     console.log('📤 Sending product data:', productData);

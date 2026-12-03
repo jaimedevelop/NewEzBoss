@@ -217,7 +217,7 @@ const Products: React.FC = () => {
       id: undefined,
       name: item.name,
       storeSource: item.sourceUrl ? {
-        sourceUrl: item.sourceUrl, internetNumber: item.internetNumber, storeSku: item.storeSku,
+        store: item.store, sourceUrl: item.sourceUrl, internetNumber: item.internetNumber, storeSku: item.storeSku,
         modelNumber: item.modelNumber, brand: item.brand, currency: item.currency, observedAt: item.observedAt,
       } : undefined,
       brand: item.brand,
