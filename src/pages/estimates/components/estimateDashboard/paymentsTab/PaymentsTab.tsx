@@ -32,6 +32,7 @@ import {
   reviewPayment,
   uploadPaymentProofImage
 } from '../../../../../services/estimates';
+import { fetchPaymentProofImage } from '../../../../../services/estimates/estimates.files';
 import { useAuthContext } from '../../../../../contexts/AuthContext';
 import type { ClientUser } from '../../../../../services/clients/client.auth';
 import { createStripeIntent, submitCashClaim, submitManualClaim } from '../../../../../services/estimates/estimates.clientPayments';
@@ -333,18 +334,8 @@ const MilestoneCard: React.FC<{
               <span className="flex items-center gap-1 text-amber-700"><Clock className="w-3.5 h-3.5" /> Awaiting contractor confirmation</span>
             )}
           </div>
-          {milestone.manualPayment.proofImageUrl ? (
-            <img
-              src={milestone.manualPayment.proofImageUrl}
-              alt={`Photo of the ${milestone.manualPayment.method.toLowerCase()} provided by the contractor`}
-              className="mt-3 max-h-64 rounded-lg border border-gray-200 object-contain"
-            />
-          ) : (
-            <p className="mt-2 text-xs text-gray-500">
-              {milestone.manualPayment.status === 'approved'
-                ? 'Your contractor has confirmed this payment was received.'
-                : 'No proof photo uploaded yet.'}
-            </p>
+          {milestone.manualPayment.status === 'approved' && (
+            <p className="mt-2 text-xs text-gray-500">Your contractor has confirmed this payment was received.</p>
           )}
         </div>
       )}
@@ -668,6 +659,30 @@ const ClientPaymentsView: React.FC<{ estimate: Estimate; onUpdate: () => void; r
 // Contractor view — existing ledger + pending-approval section
 // ============================================================
 
+const PaymentProofPreview: React.FC<{ path: string; alt: string }> = ({ path, alt }) => {
+  const [src, setSrc] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let objectUrl: string | undefined;
+    fetchPaymentProofImage(path, controller.signal).then(blob => {
+      if (controller.signal.aborted) return;
+      objectUrl = URL.createObjectURL(blob);
+      setSrc(objectUrl);
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [path]);
+
+  if (failed) return <p className="mb-2 text-xs text-red-600">Could not load the payment photo.</p>;
+  return src ? <img src={src} alt={alt} className="max-h-40 rounded-lg border border-gray-200 object-contain mb-2" /> : null;
+};
+
 /** Lets the contractor take/upload a photo of a check (or a Zelle screenshot) as proof of delivery for a manual payment. */
 const ProofImageUpload: React.FC<{
   estimateId: string;
@@ -696,10 +711,10 @@ const ProofImageUpload: React.FC<{
   return (
     <div className="mt-2">
       {payment.proofImageUrl && (
-        <img
-          src={payment.proofImageUrl}
+        <PaymentProofPreview
+          key={payment.proofImageUrl}
+          path={payment.proofImageUrl}
           alt={`Photo of the ${payment.method.toLowerCase()} received`}
-          className="max-h-40 rounded-lg border border-gray-200 object-contain mb-2"
         />
       )}
       <input

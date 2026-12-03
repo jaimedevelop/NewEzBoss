@@ -39,11 +39,10 @@ export const PayAppsSection: React.FC<PayAppsSectionProps> = ({ projectId }) => 
     const handleDuplicate = async (estimateId: string, e: React.MouseEvent) => {
         e.stopPropagation();
         try {
-            await duplicateEstimate(estimateId);
-            await loadInvoices();
-            setAlert({ type: 'success', message: 'Invoice duplicated successfully!' });
+            const draftId = await duplicateEstimate(estimateId);
+            navigate(`/estimates/${draftId}`);
         } catch (error) {
-            setAlert({ type: 'error', message: 'Failed to duplicate invoice.' });
+            setAlert({ type: 'error', message: 'Failed to create estimate from invoice.' });
             console.error('Error duplicating invoice:', error);
         }
     };
@@ -255,7 +254,8 @@ export const PayAppsSection: React.FC<PayAppsSectionProps> = ({ projectId }) => 
                                                     <button
                                                         onClick={(e) => handleDuplicate(invoice.id, e)}
                                                         className="text-gray-400 hover:text-green-600 p-1 transition-colors"
-                                                        title="Duplicate invoice"
+                                                        title="Create estimate from invoice"
+                                                        aria-label="Create estimate from invoice"
                                                     >
                                                         <Copy className="w-4 h-4" />
                                                     </button>

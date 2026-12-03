@@ -195,11 +195,15 @@ const ProjectsList: React.FC = () => {
                                 {projects.map((project) => (
                                     <tr
                                         key={project.id}
-                                        className="hover:bg-gray-50 transition-colors"
+                                        className="group relative hover:bg-gray-50 transition-colors"
                                     >
                                         <td className="px-6 py-4">
                                             <div>
-                                                <Link className="font-semibold text-orange-700 hover:underline" to={`/projects/${encodeURIComponent(project.id)}`} state={{ projectList: filters }}>
+                                                <Link
+                                                    className="font-semibold text-orange-700 group-hover:underline focus-visible:underline after:absolute after:inset-0 after:z-10 after:content-['']"
+                                                    to={`/projects/${encodeURIComponent(project.id)}`}
+                                                    state={{ projectList: filters }}
+                                                >
                                                     {project.name}
                                                 </Link>
                                                 <p className="text-sm text-gray-500">

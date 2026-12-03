@@ -199,6 +199,21 @@ export const deleteEstimateDocument = async (documentUrl: string, estimateId: st
   await deleteFile(estimateId, 'documents', documentUrl);
 };
 
+export async function fetchPaymentProofImage(path: string, signal: AbortSignal): Promise<Blob> {
+  if (!/^\/estimates\/\d+\/payments\/\d+\/proof-image\?v=[a-f0-9-]+\.jpg$/.test(path)) {
+    throw new Error('Invalid payment photo location');
+  }
+  const accessToken = await getApiAccessToken();
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal,
+  });
+  if (!response.ok || response.headers.get('Content-Type') !== 'image/jpeg') {
+    throw new Error('Could not load the payment photo');
+  }
+  return response.blob();
+}
+
 /**
  * Contractor uploads a photo of a physical check (or a Zelle transfer
  * screenshot) as proof of delivery for a manually-claimed payment.
@@ -210,9 +225,10 @@ export const uploadPaymentProofImage = async (
   file: File
 ): Promise<{ proofImageUrl: string }> => {
   const accessToken = await getApiAccessToken();
-  const compressed = await compressImage(file);
+  // Preserve non-JPEG content for server-side format and animation checks.
+  const photo = file.type === 'image/jpeg' ? await compressImage(file) : file;
   const formData = new FormData();
-  formData.append('file', compressed);
+  formData.append('file', photo);
 
   const response = await fetch(`${API_URL}/estimates/${estimateId}/payments/${paymentId}/proof-image`, {
     method: 'POST',

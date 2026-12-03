@@ -39,11 +39,10 @@ export const ChangeOrdersSection: React.FC<ChangeOrdersSectionProps> = ({ projec
     const handleDuplicate = async (estimateId: string, e: React.MouseEvent) => {
         e.stopPropagation();
         try {
-            await duplicateEstimate(estimateId);
-            await loadChangeOrders();
-            setAlert({ type: 'success', message: 'Change order duplicated successfully!' });
+            const draftId = await duplicateEstimate(estimateId);
+            navigate(`/estimates/${draftId}`);
         } catch (error) {
-            setAlert({ type: 'error', message: 'Failed to duplicate change order.' });
+            setAlert({ type: 'error', message: 'Failed to create estimate from change order.' });
             console.error('Error duplicating change order:', error);
         }
     };
@@ -204,7 +203,8 @@ export const ChangeOrdersSection: React.FC<ChangeOrdersSectionProps> = ({ projec
                                                 <button
                                                     onClick={(e) => handleDuplicate(changeOrder.id, e)}
                                                     className="text-gray-400 hover:text-green-600 p-1 transition-colors"
-                                                    title="Duplicate change order"
+                                                    title="Create estimate from change order"
+                                                    aria-label="Create estimate from change order"
                                                 >
                                                     <Copy className="w-4 h-4" />
                                                 </button>

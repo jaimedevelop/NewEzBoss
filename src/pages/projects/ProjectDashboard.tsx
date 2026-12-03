@@ -9,10 +9,12 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import type { ProjectWithId } from '../../services/projects';
 import DashboardHeader from './components/projectDashboard/DashboardHeader';
 import ProjectTabs, { projectTab, type TabType } from './components/projectDashboard/ProjectTabs';
+import ProjectDocumentation from './components/projectDashboard/ProjectDocumentation';
 import ProjectInspections, { ProjectPunchList } from './components/projectDashboard/ProjectInspections';
 import ProjectWorkOrders from './components/projectDashboard/ProjectWorkOrders';
 import ProjectInventory from './components/projectDashboard/ProjectInventory';
 import ProjectTeam from './components/team/ProjectTeam';
+import ProjectFinancials from './components/projectDashboard/ProjectFinancials';
 import ProjectPurchases from './components/projectDashboard/ProjectPurchases';
 import EditProjectModal from './components/modals/EditProjectModal';
 import EstimatesSection from './components/estimates/EstimatesSection';
@@ -370,7 +372,12 @@ const ProjectDashboard: React.FC = () => {
                         });
                     }} />}
 
-                {!['overview', 'estimates', 'work-orders', 'inventory', 'shipments', 'team', 'inspections', 'punch-list'].includes(activeTab) && (
+                {activeTab === 'documentation' && <ProjectDocumentation key={project.id} projectId={project.id}
+                    canUpload={canPerform('write:projects') && !project.archivedAt} />}
+
+                {activeTab === 'financials' && <ProjectFinancials key={project.id} projectId={project.id} />}
+
+                {!['overview', 'estimates', 'work-orders', 'inventory', 'shipments', 'team', 'inspections', 'punch-list', 'documentation', 'financials'].includes(activeTab) && (
                     <div className="text-center py-12">
                         <p className="text-gray-500 mb-4">
                             This section is coming soon

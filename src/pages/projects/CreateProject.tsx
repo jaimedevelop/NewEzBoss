@@ -137,6 +137,14 @@ export default function CreateProject() {
 
     return (
         <div className="mx-auto max-w-3xl space-y-5 px-2 pb-6 sm:px-4">
+            <button
+                type="button"
+                disabled={busy}
+                onClick={() => navigate('/projects', { replace: true, state: route.state })}
+                className="px-4 py-2 text-gray-600 hover:text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+            >
+                <span aria-hidden="true">← </span>Back to Projects
+            </button>
             <header>
                 <h1 className="text-2xl font-bold text-gray-900">New project</h1>
                 <p className="mt-1 text-sm text-gray-600">Step {step + 1} of {titles.length}</p>
@@ -214,11 +222,10 @@ export default function CreateProject() {
                     </label>
                 </fieldset>}
                 <div className="flex flex-wrap gap-3 border-t border-gray-200 pt-4">
-                    <button type="button" className={secondaryClass} disabled={busy} onClick={() => {
+                    {step > 0 && <button type="button" className={secondaryClass} disabled={busy} onClick={() => {
                         setSaveError('');
-                        if (step) setStep(step - 1);
-                        else navigate('/projects', { replace: true, state: route.state });
-                    }}>{step ? 'Back' : 'Cancel'}</button>
+                        setStep(step - 1);
+                    }}>Back</button>}
                     {options && step === 0 && <button type="button" className={secondaryClass} onClick={() => continueFromEstimates(true)}>No existing estimates</button>}
                     {options && step === 0 && <button type="button" className={secondaryClass} onClick={() => setAttempt(value => value + 1)}>Refresh estimates</button>}
                     {options && <button type="submit" disabled={busy || (step === 0 && !selected.length)} className={primaryClass}>

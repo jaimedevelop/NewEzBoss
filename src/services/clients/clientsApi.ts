@@ -20,7 +20,7 @@ export async function clientsApiRequest<T>(
     cache: 'no-store',
     headers: {
       Authorization: `Bearer ${accessToken}`,
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       ...options.headers,
     },
   });

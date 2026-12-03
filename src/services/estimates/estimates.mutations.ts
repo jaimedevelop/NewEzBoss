@@ -245,16 +245,34 @@ export const updateEstimateStatus = async (
   }
 };
 
+const duplicateRequestIds = new Map<string, string>();
+
 /**
  * Duplicate an estimate
  * @param estimateId - The ID of the estimate to duplicate
  * @returns The ID of the new estimate
  */
 export const duplicateEstimate = async (estimateId: string): Promise<string> => {
+  const storageKey = `ezboss.estimate-duplicate:${estimateId}`;
+  let requestId = duplicateRequestIds.get(estimateId);
+  try {
+    requestId ??= sessionStorage.getItem(storageKey) ?? undefined;
+  } catch {
+    // Storage may be disabled. Keep the retry key for the current page.
+  }
+  requestId ??= crypto.randomUUID();
+  duplicateRequestIds.set(estimateId, requestId);
+  try { sessionStorage.setItem(storageKey, requestId); } catch { /* In-memory fallback. */ }
+
   try {
     const row = await estimatesApiRequest<ApiEstimateRow>(`/estimates/${estimateId}/duplicate`, {
       method: 'POST',
+      body: JSON.stringify({ creationRequestId: requestId }),
     });
+    if (duplicateRequestIds.get(estimateId) === requestId) {
+      duplicateRequestIds.delete(estimateId);
+      try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ }
+    }
     return String(row.id);
   } catch (error) {
     console.error('Error duplicating estimate:', error);

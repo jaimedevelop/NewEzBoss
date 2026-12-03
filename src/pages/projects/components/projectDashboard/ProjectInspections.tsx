@@ -11,6 +11,7 @@ const statuses = {
 };
 type Inspection = {
     inspectionName: string;
+    inspectionNumber: number;
     inspectionReason: string;
     status: keyof typeof statuses;
     failureReason: string;
@@ -23,8 +24,8 @@ type Inspection = {
     requiredItems: string;
     hasPunchList: boolean;
 };
-type Draft = Omit<Inspection, 'hasPunchList' | 'inspectionType'> & { inspectionType: InspectionType; editing: boolean };
-type Entry = { id: string; text: string; name?: string; location?: string; completed?: boolean };
+type Draft = Omit<Inspection, 'hasPunchList' | 'inspectionType' | 'inspectionName'> & { inspectionType: InspectionType; editing: boolean };
+type Entry = { id: string; text: string; name?: string; location?: string; completed?: boolean; createdAt: string; itemNumber?: number; punchItemNumbers?: number[] };
 
 const labels = { previous: 'Previous Inspection', upcoming: 'Upcoming Inspection' };
 const input = 'block w-full rounded-lg border border-gray-300 p-2 mt-1';
@@ -70,19 +71,19 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
     const openDraft = (row?: Inspection) => {
         setError('');
         if (row) {
-            const { hasPunchList, ...editable } = row;
+            const { hasPunchList, inspectionName, ...editable } = row;
             setDraft({ ...editable, status: row.status ?? '', inspectionType: typeOf(row), editing: true });
             return;
         }
         setDraft({
             id: crypto.randomUUID(), inspectorName: '', location: '', scheduledDate: today(),
-            inspectionType: 'upcoming', inspectionName: '', inspectionReason: '', status: '', failureReason: '', notes: '', requiredItems: '', editing: false,
+            inspectionType: 'upcoming', inspectionNumber: (rows?.length ?? 0) + 1, inspectionReason: '', status: '', failureReason: '', notes: '', requiredItems: '', editing: false,
         });
     };
 
     const saveDraft = async () => {
         if (!draft || saving) return;
-        const { editing, id, scheduledDate, inspectionType, ...details } = draft;
+        const { editing, id, scheduledDate, inspectionType, inspectionNumber, ...details } = draft;
         setSaving(true);
         setError('');
         try {
@@ -150,8 +151,7 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
                                 value={draft.scheduledDate} onChange={event => setDraft({ ...draft, scheduledDate: event.target.value })} /></label>
                         </>}
                         <div className="grid grid-cols-2 gap-3">
-                            <label>Inspection Name<input className={input} required maxLength={250} value={draft.inspectionName}
-                                onChange={event => setDraft({ ...draft, inspectionName: event.target.value })} /></label>
+                            <label>Inspection Number<input className={input} readOnly value={`Inspection ${draft.inspectionNumber}`} /></label>
                             <label>Inspector Name<input className={input} required maxLength={250} value={draft.inspectorName}
                                 onChange={event => setDraft({ ...draft, inspectorName: event.target.value })} /></label>
                         </div>
@@ -170,7 +170,7 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
                         {draft.status === 'failed' && <label className="block">Failure Reason<textarea className={input} required maxLength={4000} value={draft.failureReason}
                             onChange={event => setDraft({ ...draft, failureReason: event.target.value })} /></label>}
                         <div className="flex flex-wrap gap-2">
-                            <button className={primary} disabled={!draft.inspectorName.trim() || !draft.inspectionName.trim() || !draft.location.trim() || (draft.status === 'failed' && !draft.failureReason.trim())}>{saving ? 'Saving…' : 'Save Inspection'}</button>
+                            <button className={primary} disabled={!draft.inspectorName.trim() || !draft.location.trim() || (draft.status === 'failed' && !draft.failureReason.trim())}>{saving ? 'Saving…' : 'Save Inspection'}</button>
                             <button type="button" className={secondary} onClick={() => { setDraft(undefined); setError(''); }}>Cancel</button>
                         </div>
                     </fieldset>
@@ -179,7 +179,7 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
             {rows?.length === 0 && !draft && <p>No inspections yet.</p>}
             {sortedRows.map(row => (
                 <article key={row.id} className="space-y-2 rounded-lg border bg-white p-4 break-words">
-                    <h3 className="font-semibold">{row.inspectionName || labels[typeOf(row)]}</h3>
+                    <h3 className="font-semibold">{row.inspectionName || `Inspection ${row.inspectionNumber}`}</h3>
                     <span className={`inline-block rounded-full px-2 py-1 text-sm ${(statuses[row.status] ?? statuses['']).color}`}>
                         {(statuses[row.status] ?? statuses['']).label}
                     </span>
@@ -207,13 +207,23 @@ export function ProjectPunchList({ projectId, canWrite }: { projectId: string; c
     return <InspectionEntries path={`/projects/${encodeURIComponent(projectId)}/punch-list/notes`} punch canWrite={canWrite} />;
 }
 
+const entryCard = 'space-y-2 rounded-lg border bg-white p-4 break-words';
+const itemHeading = 'flex items-center gap-2 font-semibold';
+const itemField = 'w-full min-w-0 rounded-lg border border-gray-300 p-2 font-normal';
+
+const formatItemNumber = (number: number) => String(number).padStart(3, '0');
+const itemTitle = (entry: Entry) =>
+    (entry.itemNumber === undefined ? '' : `${formatItemNumber(entry.itemNumber)} - `) + (entry.name || entry.text);
+
 function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; punch: boolean; canWrite: boolean; onBack?: () => void }) {
     const [rows, setRows] = useState<Entry[]>();
-    const [draft, setDraft] = useState<{ id: string; text: string; name: string; location: string; item: boolean }>();
+    const [draft, setDraft] = useState<{ id: string; text: string; name: string; location: string; item: boolean; punchItemNumbers?: number[] }>();
     const [error, setError] = useState('');
     const [loadError, setLoadError] = useState('');
     const [saving, setSaving] = useState(false);
     const [revision, setRevision] = useState(0);
+    const numberedItems = (rows ?? []).filter(entry => entry.itemNumber !== undefined)
+        .sort((a, b) => a.itemNumber! - b.itemNumber!);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -236,7 +246,7 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
                 setRows(current => current?.map(row => row.id === saved.id ? saved : row));
             } else if (draft) {
                 const { id, text, item, name, location } = draft;
-                const saved = await write<Entry>(path, 'POST', { id, text, ...(item ? { kind: 'item', name, location } : {}) });
+                const saved = await write<Entry>(path, 'POST', { id, text, ...(item ? { kind: 'item', name, location } : { punchItemNumbers: draft.punchItemNumbers }) });
                 setRows(current => [saved, ...(current ?? []).filter(row => row.id !== saved.id)]);
                 setDraft(undefined);
             }
@@ -261,29 +271,60 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
                 {(!punch || !onBack) && <button className={punch ? secondary : primary}
                     onClick={() => setDraft({ id: crypto.randomUUID(), text: '', name: '', location: '', item: false })}>Add Update Note</button>}
             </div>}
-            {draft && canWrite && <form className="space-y-2" onSubmit={event => { event.preventDefault(); void save(); }}>
-                {draft.item && <>
-                    <label className="block">Name<input className={input} required maxLength={250} value={draft.name} disabled={saving}
-                        onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-                    <label className="block">Location<input className={input} required maxLength={250} value={draft.location} disabled={saving}
-                        onChange={event => setDraft({ ...draft, location: event.target.value })} /></label>
-                </>}
-                <label className="block">{draft.item ? 'Reason' : 'Update Note'}
+            {draft && canWrite && <form className={draft.item ? entryCard : 'space-y-2'} onSubmit={event => { event.preventDefault(); void save(); }}>
+                {draft.item ? <>
+                    <div className={itemHeading}>
+                        <input type="checkbox" disabled aria-hidden="true" className="shrink-0" />
+                        <input className={itemField} aria-label="Name" placeholder="Name" required maxLength={250} value={draft.name} disabled={saving}
+                            onChange={event => setDraft({ ...draft, name: event.target.value })} />
+                    </div>
+                    <label className="flex items-baseline gap-2">
+                        <strong>Location:</strong>
+                        <input className={itemField} required maxLength={250} value={draft.location} disabled={saving}
+                            onChange={event => setDraft({ ...draft, location: event.target.value })} />
+                    </label>
+                    <label className="flex items-baseline gap-2">
+                        <strong>Reason:</strong>
+                        <textarea className={itemField} rows={3} required maxLength={4000} value={draft.text} disabled={saving}
+                            onChange={event => setDraft({ ...draft, text: event.target.value })} />
+                    </label>
+                </> : <label className="block">Update Note
                     <textarea className={input} rows={3} required maxLength={4000} value={draft.text} disabled={saving}
                         onChange={event => setDraft({ ...draft, text: event.target.value })} />
-                </label>
+                </label>}
+                {punch && !onBack && !draft.item && numberedItems.length > 0 && <details className="rounded-lg border p-2">
+                    <summary className="cursor-pointer">Punch-list items{draft.punchItemNumbers?.length ? ` (${draft.punchItemNumbers.length} selected)` : ''}</summary>
+                    <div className="mt-2 max-h-52 space-y-2 overflow-y-auto">
+                        {numberedItems.map(entry => {
+                            const number = entry.itemNumber!;
+                            const selected = draft.punchItemNumbers ?? [];
+                            return <label key={entry.id} className="flex items-start gap-2">
+                                <input type="checkbox" checked={selected.includes(number)} disabled={saving}
+                                    onChange={event => setDraft({ ...draft, punchItemNumbers: event.target.checked
+                                        ? [...selected, number] : selected.filter(value => value !== number) })} />
+                                <span>{itemTitle(entry)}</span>
+                            </label>;
+                        })}
+                    </div>
+                </details>}
                 <div className="flex flex-wrap gap-2">
                     <button className={primary} disabled={saving || !draft.text.trim() || (draft.item && (!draft.name.trim() || !draft.location.trim()))}>{draft.item ? 'Save Item' : 'Save Note'}</button>
                     <button type="button" className={secondary} disabled={saving} onClick={() => { setDraft(undefined); setError(''); }}>Cancel</button>
                 </div>
             </form>}
-            {rows?.map(entry => <article key={entry.id} className="space-y-2 rounded-lg border bg-white p-4 break-words">
-                {entry.completed !== undefined && <label className="flex items-center gap-2 font-semibold">
-                    <input type="checkbox" checked={entry.completed} disabled={!canWrite || saving} onChange={() => void save(entry)} />
-                    <span className={entry.completed ? 'line-through' : ''}>{entry.name || entry.text}</span>
+            {rows?.map(entry => <article key={entry.id} className={entryCard}>
+                {entry.completed !== undefined && <label className={itemHeading}>
+                    <input type="checkbox" className="shrink-0" checked={entry.completed} disabled={!canWrite || saving} onChange={() => void save(entry)} />
+                    <span className={entry.completed ? 'line-through' : ''}>{itemTitle(entry)}</span>
                 </label>}
-                {entry.location && <p>{entry.location}</p>}
-                {(entry.name || entry.completed === undefined) && <p className="whitespace-pre-wrap">{entry.text}</p>}
+                {entry.location && <p><strong>Location:</strong> {entry.location}</p>}
+                {(entry.name || entry.completed === undefined) && <p className="whitespace-pre-wrap">{entry.completed !== undefined && <strong>Reason: </strong>}{entry.text}</p>}
+                {punch && entry.completed === undefined && <>
+                    <time dateTime={entry.createdAt} className="block text-sm text-gray-600">
+                        {new Date(entry.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                    </time>
+                    {!!entry.punchItemNumbers?.length && <p className="text-sm"><strong>Punch-list items:</strong> {entry.punchItemNumbers.map(formatItemNumber).join(', ')}</p>}
+                </>}
             </article>)}
         </section>
     );
