@@ -46,7 +46,7 @@ import { getEquipmentSubcategories, addEquipmentSubcategory } from '../../../ser
 
 import { useAuthContext } from '../../../contexts/AuthContext';
 import type { CollectionContentType } from '../../../services/collections';
-import { inventorySelectionHasItems } from '../../../services/inventory/selection';
+import { getInventorySelectionItems, type InventorySelectionItem } from '../../../services/inventory/selection';
 import EmptyCategoryWarning from './EmptyCategoryWarning';
 
 interface CollectionCategorySelectorProps {
@@ -54,12 +54,13 @@ interface CollectionCategorySelectorProps {
   contentType: CollectionContentType;
   initialSelection?: CategorySelection;
   isApplying?: boolean;
-  onComplete?: (selectedCategories: CategorySelection) => void;
+  onComplete?: (selectedCategories: CategorySelection, items: InventorySelectionItem[]) => void;
   onClose?: () => void;
   userId: string;
 }
 
 interface HierarchicalCategoryItem {
+  typeId?: string;
   name: string;
   tradeId?: string;
   tradeName?: string;
@@ -145,7 +146,7 @@ const CollectionCategorySelector: React.FC<CollectionCategorySelectorProps> = ({
   // Validation state
   const [isValidating, setIsValidating] = useState(false);
   const [showEmptyWarning, setShowEmptyWarning] = useState(false);
-  const [pendingSelection, setPendingSelection] = useState<CategorySelection | null>(null);
+  const [pendingSelection, setPendingSelection] = useState<{ selection: CategorySelection; items: InventorySelectionItem[] } | null>(null);
   const [emptyCategories, setEmptyCategories] = useState<HierarchicalCategoryItem[]>([]);
 
   useAuthContext();
@@ -515,6 +516,7 @@ const CollectionCategorySelector: React.FC<CollectionCategorySelectorProps> = ({
           if (!selection.types) selection.types = [];
           selection.types.push({
             name: node.name,
+            typeId: node.id,
             subcategoryId: subcategoryNode?.id || node.parentId,
             subcategoryName: subcategoryNode?.name,
             categoryId: categoryNode?.id,
@@ -536,44 +538,6 @@ const CollectionCategorySelector: React.FC<CollectionCategorySelectorProps> = ({
     return selection;
   };
 
-  // ─── Validation ──────────────────────────────────────────────────────────────
-
-  const validateHasItems = async (
-    selection: CategorySelection
-  ): Promise<{ hasItems: boolean; emptyCategories: HierarchicalCategoryItem[] }> => {
-    const emptyCats: HierarchicalCategoryItem[] = [];
-
-    const checkHasItems = async (singleItemSelection: CategorySelection): Promise<boolean> => {
-      return inventorySelectionHasItems(contentType, singleItemSelection);
-    };
-
-    const checks: Array<{ item: HierarchicalCategoryItem; sel: CategorySelection }> = [];
-
-    selection.sections.forEach(s => checks.push({
-      item: s,
-      sel: { trade: selection.trade, tradeId: selection.tradeId, sections: [s], categories: [], subcategories: [], types: [] }
-    }));
-    selection.categories.forEach(c => checks.push({
-      item: c,
-      sel: { trade: selection.trade, tradeId: selection.tradeId, sections: [], categories: [c], subcategories: [], types: [] }
-    }));
-    selection.subcategories.forEach(sc => checks.push({
-      item: sc,
-      sel: { trade: selection.trade, tradeId: selection.tradeId, sections: [], categories: [], subcategories: [sc], types: [] }
-    }));
-    (selection.types || []).forEach(t => checks.push({
-      item: t,
-      sel: { trade: selection.trade, tradeId: selection.tradeId, sections: [], categories: [], subcategories: [], types: [t] }
-    }));
-
-    for (const { item, sel } of checks) {
-      const hasItems = await checkHasItems(sel);
-      if (!hasItems) emptyCats.push(item);
-    }
-
-    return { hasItems: emptyCats.length === 0, emptyCategories: emptyCats };
-  };
-
   // ─── Handlers ────────────────────────────────────────────────────────────────
 
   const handleApply = async () => {
@@ -592,15 +556,26 @@ const CollectionCategorySelector: React.FC<CollectionCategorySelectorProps> = ({
     setError(null);
 
     try {
-      const { emptyCategories: empty } = await validateHasItems(selection);
+      const items = await getInventorySelectionItems(contentType, selection);
+      // The tree supplies IDs, which are unique within each hierarchy level.
+      const levels = [
+        ['sectionId', selection.sections],
+        ['categoryId', selection.categories],
+        ['subcategoryId', selection.subcategories],
+        ['typeId', selection.types || []],
+      ] as const;
+      const empty = levels.flatMap(([idField, branches]) => {
+        if (branches.length === 0) return [];
+        const matchedIds = new Set(items.map(item => String(item[idField])));
+        return branches.filter(branch => !matchedIds.has(String(branch[idField])));
+      });
       if (empty.length > 0) {
-        setPendingSelection(selection);
+        setPendingSelection({ selection, items });
         setEmptyCategories(empty);
         setShowEmptyWarning(true);
-        setIsValidating(false);
         return;
       }
-      onComplete?.(selection);
+      onComplete?.(selection, items);
     } catch (err) {
       console.error('Validation error:', err);
       setError('Failed to validate selection. Please try again.');
@@ -611,7 +586,7 @@ const CollectionCategorySelector: React.FC<CollectionCategorySelectorProps> = ({
 
   const handleProceedAnyway = () => {
     if (pendingSelection && onComplete) {
-      onComplete(pendingSelection);
+      onComplete(pendingSelection.selection, pendingSelection.items);
     }
     setShowEmptyWarning(false);
     setPendingSelection(null);

@@ -9,7 +9,6 @@ import LaborFilter, { type LaborFilterState } from './components/LaborFilter';
 import { LaborTable } from './components/LaborTable';
 import { LaborCreationModal } from './components/LaborCreationModal';
 import { Alert } from '../../../mainComponents/ui/Alert';
-import UtilitiesModal, { type Utility } from '../../../mainComponents/inventory/UtilitiesModal';
 import ClientPricingTemplates from './components/ClientPricingTemplates';
 import { useIsMobile } from '../../../mobile/inventory/useIsMobile';
 import MobilePageHeader from '../../../mobile/inventory/MobilePageHeader';
@@ -44,9 +43,6 @@ export const Labor: React.FC = () => {
   const [editingItem, setEditingItem] = useState<LaborItem | null>(null);
   const [viewOnly, setViewOnly] = useState(false);
 
-  const [showUtilitiesModal, setShowUtilitiesModal] = useState(false);
-  const [, setShowCategoryEditor] = useState(false);
-  const [, setShowEmptyChecker] = useState(false);
   const [showClientPricingTemplates, setShowClientPricingTemplates] = useState(false);
 
   const [filterState, setFilterState] = useState<LaborFilterState>({
@@ -223,17 +219,6 @@ export const Labor: React.FC = () => {
     return displayItems.filter(i => matchesAllWords(i, mobileSearchTerm));
   }, [displayItems, mobileSearchTerm]);
 
-  const laborUtilities: Utility[] = [
-    {
-      id: 'client-pricing-templates',
-      title: 'Client Pricing Templates',
-      description: 'Create reusable pricing rule templates and apply them across trades, sections, or categories',
-      icon: LayoutTemplate,
-      onClick: () => setShowClientPricingTemplates(true),
-      available: true,
-    },
-  ];
-
   // ── Mobile layout ──────────────────────────────────────────────
   if (isMobile) {
     return (
@@ -252,6 +237,17 @@ export const Labor: React.FC = () => {
           activeFilterCount={activeFilterCount}
           placeholder="Search labor items..."
         />
+
+        <div className="px-4 py-2">
+          <button
+            type="button"
+            onClick={() => setShowClientPricingTemplates(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-purple-200 bg-white px-3 text-sm font-medium text-purple-700"
+          >
+            <LayoutTemplate className="h-4 w-4" />
+            Client Pricing Templates
+          </button>
+        </div>
 
         <MobileCardList
           loading={loading}
@@ -283,6 +279,11 @@ export const Labor: React.FC = () => {
         >
           <LaborMobileFilter filterState={filterState} onFilterChange={handleFilterChange} />
         </MobileFilterSheet>
+
+        <ClientPricingTemplates
+          isOpen={showClientPricingTemplates}
+          onClose={() => setShowClientPricingTemplates(false)}
+        />
 
         {showModal && (
           <LaborCreationModal
@@ -340,20 +341,6 @@ export const Labor: React.FC = () => {
           onSave={handleSave}
         />
       )}
-
-      <UtilitiesModal
-        isOpen={showUtilitiesModal}
-        onClose={() => setShowUtilitiesModal(false)}
-        onCategoryManagerClick={() => setShowCategoryEditor(true)}
-        onEmptyCategoryCheckClick={() => setShowEmptyChecker(true)}
-        moduleName="Labor"
-        additionalUtilities={laborUtilities}
-      />
-
-      <ClientPricingTemplates
-        isOpen={showClientPricingTemplates}
-        onClose={() => setShowClientPricingTemplates(false)}
-      />
     </div>
   );
 };

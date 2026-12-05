@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CollectionCategorySelector, { CategorySelection } from './CollectionCategorySelector';
 import { createCollection, CategoryTab, CollectionContentType, ItemSelection } from '../../../services/collections';
-import { getProductsByCategories } from '../../../services/inventory/products';
+import type { InventorySelectionItem } from '../../../services/inventory/selection';
 import { useAuthContext } from '../../../contexts/AuthContext';
 
 const CollectionNew: React.FC = () => {
@@ -12,7 +12,7 @@ const CollectionNew: React.FC = () => {
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleCategorySelectionComplete = async (categorySelection: CategorySelection) => {
+  const handleCategorySelectionComplete = async (categorySelection: CategorySelection, items: InventorySelectionItem[]) => {
     console.log('🎯 handleCategorySelectionComplete called');
     
     setIsCreating(true);
@@ -40,11 +40,16 @@ const CollectionNew: React.FC = () => {
         return;
       }
 
-      const productsResult = await getProductsByCategories(categorySelection, currentUser.uid);
-      if (!productsResult.success || !productsResult.data) throw new Error(productsResult.error || "Products could not be loaded");
-      const products = productsResult.data;
-      console.log(`✅ Fetched ${products.length} products`);
-      
+      const products = items.map(item => ({
+        id: String(item.id),
+        name: item.name,
+        section: item.sectionName ?? '',
+        category: item.categoryName ?? '',
+        subcategory: item.subcategoryName ?? '',
+        sku: item.sku ?? '',
+        unitPrice: Number(item.unitPrice) || 0,
+      }));
+
       // Use composite key (section|category) to prevent collisions
       const categoryMap = new Map<string, {
         section: string;

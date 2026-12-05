@@ -1,26 +1,46 @@
 import type { CategorySelection, CollectionContentType } from '../collections/collections.types';
 import { inventoryApiRequest } from './inventoryApi';
 
-type SelectionPage = { items: { id: number }[]; nextAfterId: number | null; hasMore: boolean };
+export interface InventorySelectionItem {
+  id: number;
+  name: string;
+  sectionName: string | null;
+  categoryName: string | null;
+  tradeName: string | null;
+  sectionId: number | null;
+  categoryId: number | null;
+  subcategoryId?: number | null;
+  subcategoryName?: string | null;
+  typeId?: number | null;
+  sku?: string | null;
+  unitPrice?: string | number;
+}
 
-/** The desktop collection selector asks SQL for IDs; detail is fetched only for matches. */
-export async function getInventorySelectionIds(
+type SelectionPage = {
+  items: InventorySelectionItem[];
+  nextAfterId: number | null;
+  hasMore: boolean;
+};
+
+export async function getInventorySelectionItems(
   kind: CollectionContentType, selection: CategorySelection, maxItems?: number,
-): Promise<string[]> {
-  const ids: string[] = [];
+): Promise<InventorySelectionItem[]> {
+  const items: InventorySelectionItem[] = [];
   let afterId = 0;
   do {
     const page = await inventoryApiRequest<SelectionPage>(`/inventory/selection/${kind}`, {
       method: 'POST',
-      body: JSON.stringify({ selection, afterId, limit: maxItems ? Math.min(maxItems - ids.length, 500) : 500 }),
+      body: JSON.stringify({ selection, afterId, limit: maxItems ? Math.min(maxItems - items.length, 500) : 500 }),
     });
-    ids.push(...page.items.map(row => String(row.id)));
-    if (!page.hasMore || !page.nextAfterId || (maxItems && ids.length >= maxItems)) break;
+    items.push(...page.items);
+    if (!page.hasMore || !page.nextAfterId || (maxItems && items.length >= maxItems)) break;
     afterId = page.nextAfterId;
   } while (true);
-  return ids;
+  return items;
 }
 
-export async function inventorySelectionHasItems(kind: CollectionContentType, selection: CategorySelection): Promise<boolean> {
-  return (await getInventorySelectionIds(kind, selection, 1)).length > 0;
+export async function getInventorySelectionIds(
+  kind: CollectionContentType, selection: CategorySelection, maxItems?: number,
+): Promise<string[]> {
+  return (await getInventorySelectionItems(kind, selection, maxItems)).map(item => String(item.id));
 }

@@ -6,6 +6,7 @@ import { AlertCircle } from 'lucide-react';
 import CollectionsScreen from './CollectionsScreen/CollectionsScreen';
 import CategoryTabBar from './CategoryTabBar';
 import TradeTabRow from './TradeTabRow';
+import type { InventorySelectionItem } from '../../../services/inventory/selection';
 import CollectionCategorySelector, { CategorySelection } from './CollectionCategorySelector';
 import { deleteCollection, saveCollectionChanges, getProductsForCollectionTabs } from '../../../services/collections';
 import type { Collection, CollectionContentType, CategoryTab } from '../../../services/collections';
@@ -91,10 +92,10 @@ const CollectionView: React.FC = () => {
   const [selectedTrade, setSelectedTrade] = useState<string | null>(null);
 
   const [localTabs, setLocalTabs] = useState<{
-    products: any[];
-    labor: any[];
-    tools: any[];
-    equipment: any[];
+    products: CategoryTab[];
+    labor: CategoryTab[];
+    tools: CategoryTab[];
+    equipment: CategoryTab[];
   }>({
     products: [],
     labor: [],
@@ -250,16 +251,26 @@ const CollectionView: React.FC = () => {
     }
   };
 
-  const handleCategoryEditComplete = async (newSelection: CategorySelection) => {
+  const handleCategoryEditComplete = async (newSelection: CategorySelection, items: InventorySelectionItem[]) => {
     if (!collection?.id || !currentUser || activeView === 'summary') return;
 
     isAddingCategoriesRef.current = true;
 
     const result = await handleAddCategories(
-      collection,
+      {
+        ...collection,
+        productCategoryTabs: localTabs.products,
+        laborCategoryTabs: localTabs.labor,
+        toolCategoryTabs: localTabs.tools,
+        equipmentCategoryTabs: localTabs.equipment,
+        productSelections: liveSelections.products,
+        laborSelections: liveSelections.labor,
+        toolSelections: liveSelections.tools,
+        equipmentSelections: liveSelections.equipment,
+      },
       newSelection,
       activeView,
-      currentUser.uid,
+      items,
       liveSelections[activeView]
     );
 
@@ -277,7 +288,6 @@ const CollectionView: React.FC = () => {
       setLocalTabs(prev => ({ ...prev, [activeView]: newTabs || [] }));
 
       categoryTabsUpdaterRef.current?.(activeView, result.updatedCollection);
-      setLocalTabs(prev => ({ ...prev, [activeView]: newTabs || [] }));
       setActiveCategoryTabIndex(newTabs?.length ?? 0);
       handleUnsavedChanges(true, activeView);
 

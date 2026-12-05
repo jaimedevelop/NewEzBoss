@@ -3,8 +3,9 @@ import { formatDollarAmount } from '../../../../mainComponents/forms/CurrencyInp
 import { useAuthContext } from '../../../../contexts/AuthContext';
 import { Link } from 'react-router-dom';
 import React, { useState } from 'react';
-import { FileText, Printer, Download, DollarSign, Copy, Trash2, Loader2, type LucideIcon } from 'lucide-react';
-import { RecordDetailHeader, recordHeaderActionClass, recordHeaderDeleteClass } from '../../../../mainComponents/ui/RecordDetailHeader';
+import { FileText, Printer, Download, DollarSign, Copy, Trash2, Receipt, Loader2, type LucideIcon } from 'lucide-react';
+import { RecordDetailHeader } from '../../../../mainComponents/ui/RecordDetailHeader';
+import { EstimateActionLabel, EstimateActionStrip } from './EstimateActionStrip';
 import TaxConfigModal from './TaxConfigModal';
 
 interface DashboardHeaderProps {
@@ -18,7 +19,7 @@ interface DashboardHeaderProps {
     issuedInvoiceNumber?: string | null;
     customerName: string;
     viewCount?: number;
-  recipientViews?: { recipientEmail: string; viewCount: number }[];
+    recipientViews?: { recipientEmail: string; viewCount: number }[];
     total?: number;
     taxRate?: number;
   };
@@ -91,71 +92,78 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         icon={HeaderIcon}
         backTitle={backTitle}
         onBack={onBack}
+        actionsAtTitle={showOptions}
         actions={showOptions ? (
-          <>
-            <button
-              type="button"
-              disabled={!onOpenPdf || pdfAction !== null}
-              aria-busy={pdfAction === 'print'}
-              onClick={onOpenPdf}
-              className={recordHeaderActionClass}
-            >
-              {pdfAction === 'print' ? <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" /> : <Printer className="w-4 h-4" aria-hidden="true" />}
-              Print
-            </button>
-            <button
-              type="button"
-              disabled={!onDownloadPdf || pdfAction !== null}
-              aria-busy={pdfAction === 'download'}
-              onClick={onDownloadPdf}
-              className={recordHeaderActionClass}
-            >
-              {pdfAction === 'download' ? <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="w-4 h-4" aria-hidden="true" />}
-              Download PDF
-            </button>
-            {onTaxRateUpdate && (
+          <EstimateActionStrip
+            actionKey={[Boolean(onTaxRateUpdate), Boolean(onDuplicate), Boolean(onCreateInvoice), Boolean(onDelete)].join(':')}
+            leading={<>
               <button
-                disabled={!canPerform('write:estimates')} onClick={() => setShowTaxModal(true)}
-                className={recordHeaderActionClass}
+                type="button"
+                disabled={!onOpenPdf || pdfAction !== null}
+                aria-busy={pdfAction === 'print'}
+                onClick={onOpenPdf}
+                aria-label="Print"
               >
-                <DollarSign className="w-4 h-4" />
-                Edit Tax Rate
+                {pdfAction === 'print' ? <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" /> : <Printer className="w-4 h-4" aria-hidden="true" />}
+                <EstimateActionLabel>Print</EstimateActionLabel>
               </button>
-            )}
-            {onDuplicate && (
               <button
-                disabled={isDuplicating || !canPerform('write:estimates')}
-                onClick={handleDuplicate}
-                className={recordHeaderActionClass}
+                type="button"
+                disabled={!onDownloadPdf || pdfAction !== null}
+                aria-busy={pdfAction === 'download'}
+                onClick={onDownloadPdf}
+                aria-label="Download PDF"
               >
-                {isDuplicating ? <EzBossLoader className="w-4 h-4 animate-spin" /> : <Copy className="w-4 h-4" />}
-                {isDuplicating ? 'Duplicating…' : 'Duplicate'}
+                {pdfAction === 'download' ? <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="w-4 h-4" aria-hidden="true" />}
+                <EstimateActionLabel>Download PDF</EstimateActionLabel>
               </button>
-            )}
-            {onCreateInvoice && (
-              <button
-                disabled={isIssuingInvoice || !canPerform('write:estimates') || (accountKind === 'employee' && !canPerform('write:finances'))}
-                onClick={() => {
-                  if (window.confirm('Create an invoice from this document? A separate invoice will be created and linked to this estimate.')) {
-                    onCreateInvoice();
-                  }
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isIssuingInvoice ? <EzBossLoader className="w-4 h-4 animate-spin" /> : <DollarSign className="w-4 h-4" />}
-                {isIssuingInvoice ? 'Creating Invoice…' : 'Create Invoice'}
-              </button>
-            )}
-            {onDelete && (
-              <button
-                disabled={!canPerform('delete:estimates')} onClick={handleDelete}
-                className={recordHeaderDeleteClass}
-              >
-                <Trash2 className="w-4 h-4" />
-                Delete
-              </button>
-            )}
-          </>
+              {onTaxRateUpdate && (
+                <button
+                  disabled={!canPerform('write:estimates')} onClick={() => setShowTaxModal(true)}
+                  type="button" aria-label="Edit Tax Rate"
+                >
+                  <DollarSign className="w-4 h-4" aria-hidden="true" />
+                  <EstimateActionLabel>Edit Tax Rate</EstimateActionLabel>
+                </button>
+              )}
+            </>}
+            trailing={<>
+              {onDuplicate && (
+                <button
+                  disabled={isDuplicating || !canPerform('write:estimates')}
+                  onClick={handleDuplicate}
+                  type="button" aria-label="Duplicate" aria-busy={isDuplicating}
+                >
+                  {isDuplicating ? <EzBossLoader className="w-4 h-4 animate-spin" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+                  <EstimateActionLabel>{isDuplicating ? 'Duplicating…' : 'Duplicate'}</EstimateActionLabel>
+                </button>
+              )}
+              {onCreateInvoice && (
+                <button
+                  disabled={isIssuingInvoice || !canPerform('write:estimates') || (accountKind === 'employee' && !canPerform('write:finances'))}
+                  onClick={() => {
+                    if (window.confirm('Create an invoice from this document? A separate invoice will be created and linked to this estimate.')) {
+                      onCreateInvoice();
+                    }
+                  }}
+                  type="button" aria-label="Create Invoice" aria-busy={isIssuingInvoice}
+                  className="estimate-invoice estimate-default"
+                >
+                  {isIssuingInvoice ? <EzBossLoader className="w-4 h-4 animate-spin" /> : <Receipt className="w-4 h-4" aria-hidden="true" />}
+                  <EstimateActionLabel>Create Invoice</EstimateActionLabel>
+                </button>
+              )}
+              {onDelete && (
+                <button
+                  disabled={!canPerform('delete:estimates')} onClick={handleDelete}
+                  type="button" aria-label="Delete" className="estimate-delete estimate-default"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  <EstimateActionLabel>Delete</EstimateActionLabel>
+                </button>
+              )}
+            </>}
+          />
         ) : undefined}
       >
         {estimate.sourceEstimateId && (
@@ -171,10 +179,11 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             <p className="text-lg font-semibold text-gray-900">
               ${formatDollarAmount((estimate.total ?? 0))}
             </p>
-            <span className="text-gray-400" aria-hidden="true">•</span>
-            <p tabIndex={0} title={`${viewDetails}\nViews are attributed to the email link recipient; forwarded links count toward that recipient.`} className="text-sm text-gray-500 cursor-help border-b border-dotted border-gray-300">
+            <div className="basis-full">
+              <p tabIndex={0} title={`${viewDetails}\nViews are attributed to the email link recipient; forwarded links count toward that recipient.`} className="w-fit max-w-full text-sm text-gray-500 cursor-help border-b border-dotted border-gray-300">
               {viewers.length > 1 ? 'Clients have viewed' : 'Client has viewed'} {estimate.estimateState === 'invoice' ? 'Invoice' : estimate.estimateState === 'change-order' ? 'Change Order' : 'Estimate'} {estimate.viewCount ?? 0} {(estimate.viewCount ?? 0) === 1 ? 'time' : 'times'}.
-            </p>
+              </p>
+            </div>
           </div>
         )}
       </RecordDetailHeader>

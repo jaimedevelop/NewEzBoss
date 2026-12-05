@@ -1,7 +1,7 @@
 import BusinessActionButton from '../../../mainComponents/ui/BusinessActionButton';
 // src/pages/collections/components/CollectionsScreen/components/CategoryTabBar.tsx
 import React, { useMemo, useCallback, useRef, useState, useEffect } from 'react';
-import { Star, Plus, X, Settings, FolderOpen } from 'lucide-react';
+import { Star, Plus, X, Undo2, Settings, FolderOpen } from 'lucide-react';
 import type { CategoryTab, ItemSelection, CollectionContentType } from '../../../services/collections';
 
 interface CategoryTabBarProps {
@@ -305,12 +305,13 @@ const CategoryTabBar: React.FC<CategoryTabBarProps> = ({
                         <button
                           onClick={(e) => { e.stopPropagation(); handleToggleSectionPendingDeletion(sectionTabs); }}
                           className={`ml-0.5 p-0.5 rounded transition-colors relative z-20 ${isPendingDeletion
-                            ? 'hover:bg-red-200 text-red-500'
+                            ? 'bg-blue-100 text-blue-800 hover:bg-blue-200'
                             : 'hover:bg-red-100 text-red-400'
                             }`}
-                          title={isPendingDeletion ? 'Undo remove section' : 'Remove section'}
+                          title={isPendingDeletion ? 'Undo section removal' : 'Remove section'}
+                          aria-label={isPendingDeletion ? 'Undo section removal' : 'Remove section'}
                         >
-                          <X className="w-3 h-3" />
+                          {isPendingDeletion ? <Undo2 className="w-3 h-3" /> : <X className="w-3 h-3" />}
                         </button>
                       )}
                     </div>
@@ -367,12 +368,13 @@ const CategoryTabBar: React.FC<CategoryTabBarProps> = ({
                         <button
                           onClick={(e) => { e.stopPropagation(); onTogglePendingDeletion(tab.id); }}
                           className={`ml-0.5 p-0.5 rounded transition-colors relative z-20 ${isPendingDeletion
-                            ? 'hover:bg-red-200 text-red-500'
+                            ? 'bg-blue-100 text-blue-800 hover:bg-blue-200'
                             : 'hover:bg-red-100 text-red-400'
                             }`}
-                          title={isPendingDeletion ? 'Undo remove' : 'Remove category'}
+                          title={isPendingDeletion ? 'Undo category removal' : 'Remove category'}
+                          aria-label={isPendingDeletion ? 'Undo category removal' : 'Remove category'}
                         >
-                          <X className="w-3 h-3" />
+                          {isPendingDeletion ? <Undo2 className="w-3 h-3" /> : <X className="w-3 h-3" />}
                         </button>
                       )}
                     </div>

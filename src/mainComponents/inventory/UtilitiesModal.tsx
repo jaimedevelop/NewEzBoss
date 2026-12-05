@@ -11,6 +11,25 @@ export interface Utility {
   available: boolean;
 }
 
+const utilityAccents = {
+  Labor: {
+    button: 'hover:border-purple-500 hover:bg-purple-50',
+    icon: 'bg-purple-100 text-purple-600'
+  },
+  Tools: {
+    button: 'hover:border-blue-500 hover:bg-blue-50',
+    icon: 'bg-blue-100 text-blue-600'
+  },
+  Equipment: {
+    button: 'hover:border-green-500 hover:bg-green-50',
+    icon: 'bg-green-100 text-green-600'
+  },
+  Products: {
+    button: 'hover:border-orange-500 hover:bg-orange-50',
+    icon: 'bg-orange-100 text-orange-600'
+  }
+};
+
 interface UtilitiesModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -18,7 +37,7 @@ interface UtilitiesModalProps {
   onEmptyCategoryCheckClick: () => void;
   onSizeManagerClick?: () => void;
   onSupplierImporterClick?: () => void;
-  moduleName: string;
+  moduleName: keyof typeof utilityAccents;
   additionalUtilities?: Utility[];
 }
 
@@ -34,6 +53,7 @@ const UtilitiesModal: React.FC<UtilitiesModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
+  const accent = utilityAccents[moduleName];
   const utilities: Utility[] = [
     {
       id: 'category-manager',
@@ -111,14 +131,14 @@ const UtilitiesModal: React.FC<UtilitiesModalProps> = ({
                   className={`
                     relative flex items-start gap-4 p-4 rounded-lg border-2 transition-all text-left
                     ${utility.available
-                      ? 'border-gray-200 hover:border-orange-500 hover:bg-orange-50 cursor-pointer'
+                      ? `border-gray-200 ${accent.button} cursor-pointer`
                       : 'border-gray-200 bg-gray-50 cursor-not-allowed opacity-60'
                     }
                   `}
                 >
                   <div className={`
                     p-3 rounded-lg
-                    ${utility.available ? 'bg-orange-100 text-orange-600' : 'bg-gray-200 text-gray-400'}
+                    ${utility.available ? accent.icon : 'bg-gray-200 text-gray-400'}
                   `}>
                     <Icon className="h-6 w-6" />
                   </div>

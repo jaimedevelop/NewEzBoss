@@ -10,13 +10,7 @@ import {
   createTabsFromSelection
 } from '../../../services/collections';
 import { CategorySelection } from '../../../pages/collections/components/CollectionCategorySelector';
-import { getProductsByCategories, type InventoryProduct } from '../../../services/inventory/products';
-import { getLaborItemsByIds, type LaborItem } from '../../../services/inventory/labor';
-import { getToolsByIds } from '../../../services/inventory/tools/tool.queries';
-import { getEquipmentByIds } from '../../../services/inventory/equipment/equipment.queries';
-import type { ToolItem } from '../../../services/inventory/tools';
-import type { EquipmentItem } from '../../../services/inventory/equipment';
-import { getInventorySelectionIds } from '../../../services/inventory/selection';
+import type { InventorySelectionItem } from '../../../services/inventory/selection';
 
 interface HierarchicalCategoryItem {
   name: string;
@@ -37,7 +31,7 @@ export interface UseCategoryManagementResult {
     collection: Collection,
     newSelection: CategorySelection,
     activeView: CollectionContentType,
-    userId: string,
+    items: InventorySelectionItem[],
     liveSelections: Record<string, ItemSelection>
   ) => Promise<{
     updatedCollection: Collection;
@@ -81,89 +75,26 @@ const mergeCategoryItems = (
 
 // ─── Item grouping functions ────────────────────────────────────────────────
 
-const groupProductsIntoTabs = (products: InventoryProduct[]): CategoryTab[] => {
-  const grouped = products.reduce((acc, product) => {
-    const key = `${product.section}-${product.category}`;
-    if (!acc[key]) {
-      acc[key] = { section: product.section, category: product.category, tradeName: product.trade, products: [] };
+const groupItemsIntoTabs = (items: InventorySelectionItem[], type: CollectionContentType): CategoryTab[] => {
+  const tabs = new Map<string, CategoryTab>();
+  for (const item of items) {
+    const section = item.sectionName ?? '';
+    const category = item.categoryName ?? '';
+    const id = `${section}-${category}`;
+    let tab = tabs.get(id);
+    if (!tab) {
+      tab = {
+        id, type, name: category, section, category,
+        subcategories: [], itemIds: [],
+        tradeName: type === 'products' ? item.tradeName || undefined : undefined,
+      };
+      tabs.set(id, tab);
     }
-    acc[key].products.push(product);
-    return acc;
-  }, {} as Record<string, { section: string; category: string; tradeName: string; products: InventoryProduct[] }>);
-
-  return Object.entries(grouped).map(([key, data]) => ({
-    id: key,
-    type: 'products' as CollectionContentType,
-    name: data.category,
-    section: data.section,
-    category: data.category,
-    subcategories: [...new Set(data.products.map(p => p.subcategory).filter(Boolean))],
-    itemIds: data.products.map(p => p.id).filter(Boolean) as string[],
-    tradeName: data.tradeName || undefined,
-  }));
-};
-
-const groupLaborIntoTabs = (laborItems: LaborItem[]): CategoryTab[] => {
-  const grouped = laborItems.reduce((acc, item) => {
-    const key = `${item.sectionName}-${item.categoryName}`;
-    if (!acc[key]) acc[key] = { section: item.sectionName, category: item.categoryName, items: [] };
-    acc[key].items.push(item);
-    return acc;
-  }, {} as Record<string, { section: string; category: string; items: LaborItem[] }>);
-
-  return Object.entries(grouped).map(([key, data]) => ({
-    id: key,
-    type: 'labor' as CollectionContentType,
-    name: data.category,
-    section: data.section,
-    category: data.category,
-    subcategories: [],
-    itemIds: data.items.map(item => item.id).filter(Boolean) as string[]
-  }));
-};
-
-const groupToolsIntoTabs = (toolItems: ToolItem[]): CategoryTab[] => {
-  const grouped = toolItems.reduce((acc, item) => {
-    const key = `${item.sectionName}-${item.categoryName}`;
-    if (!acc[key]) {
-      acc[key] = { section: item.sectionName, category: item.categoryName, subcategories: new Set<string>(), items: [] };
-    }
-    if (item.subcategoryName) acc[key].subcategories.add(item.subcategoryName);
-    acc[key].items.push(item);
-    return acc;
-  }, {} as Record<string, { section: string; category: string; subcategories: Set<string>; items: ToolItem[] }>);
-
-  return Object.entries(grouped).map(([key, data]) => ({
-    id: key,
-    type: 'tools' as CollectionContentType,
-    name: data.category,
-    section: data.section,
-    category: data.category,
-    subcategories: Array.from(data.subcategories),
-    itemIds: data.items.map(item => item.id).filter(Boolean) as string[]
-  }));
-};
-
-const groupEquipmentIntoTabs = (equipmentItems: EquipmentItem[]): CategoryTab[] => {
-  const grouped = equipmentItems.reduce((acc, item) => {
-    const key = `${item.sectionName}-${item.categoryName}`;
-    if (!acc[key]) {
-      acc[key] = { section: item.sectionName, category: item.categoryName, subcategories: new Set<string>(), items: [] };
-    }
-    if (item.subcategoryName) acc[key].subcategories.add(item.subcategoryName);
-    acc[key].items.push(item);
-    return acc;
-  }, {} as Record<string, { section: string; category: string; subcategories: Set<string>; items: EquipmentItem[] }>);
-
-  return Object.entries(grouped).map(([key, data]) => ({
-    id: key,
-    type: 'equipment' as CollectionContentType,
-    name: data.category,
-    section: data.section,
-    category: data.category,
-    subcategories: Array.from(data.subcategories),
-    itemIds: data.items.map(item => item.id).filter(Boolean) as string[]
-  }));
+    tab.itemIds.push(String(item.id));
+    const subcategory = item.subcategoryName;
+    if (subcategory && !tab.subcategories.includes(subcategory)) tab.subcategories.push(subcategory);
+  }
+  return [...tabs.values()];
 };
 
 /**
@@ -180,7 +111,8 @@ const groupEquipmentIntoTabs = (equipmentItems: EquipmentItem[]): CategoryTab[] 
  */
 const mergeTabsWithScaffold = (
   itemTabs: CategoryTab[],
-  scaffoldTabs: CategoryTab[], _selection?: CategorySelection): CategoryTab[] => {
+  scaffoldTabs: CategoryTab[]
+): CategoryTab[] => {
   const result = new Map<string, CategoryTab>();
 
   // Add all item-derived tabs first (these are authoritative)
@@ -213,79 +145,18 @@ export const useCategoryManagement = (): UseCategoryManagementResult => {
     collection: Collection,
     newSelection: CategorySelection,
     activeView: CollectionContentType,
-    userId: string,
+    items: InventorySelectionItem[],
     liveSelections: Record<string, ItemSelection>
   ) => {
     setIsUpdating(true);
     setUpdateError(null);
 
     try {
-      let newItems: any[] = [];
-      let newTabs: CategoryTab[] = [];
-
-      // Scaffold tabs from selection — used for empty-category fallback
       const scaffoldTabs = createTabsFromSelection(newSelection, activeView);
-
-      switch (activeView) {
-        case 'products': {
-          const result = await getProductsByCategories(newSelection, userId);
-          if (!result.success || !result.data) throw new Error('Failed to fetch products');
-          newItems = result.data;
-
-          if (newItems.length > 0) {
-            const itemTabs = groupProductsIntoTabs(newItems);
-            newTabs = mergeTabsWithScaffold(itemTabs, scaffoldTabs, newSelection);
-          } else {
-            newTabs = scaffoldTabs;
-          }
-          break;
-        }
-
-        case 'labor': {
-          const ids = await getInventorySelectionIds('labor', newSelection);
-          const result = await getLaborItemsByIds(ids);
-          if (!result.success || !result.data) throw new Error('Failed to fetch labor items');
-          newItems = result.data;
-
-          if (newItems.length > 0) {
-            const itemTabs = groupLaborIntoTabs(newItems);
-            newTabs = mergeTabsWithScaffold(itemTabs, scaffoldTabs, newSelection);
-          } else {
-            newTabs = scaffoldTabs;
-          }
-          break;
-        }
-
-        case 'tools': {
-          const ids = await getInventorySelectionIds('tools', newSelection);
-          const result = await getToolsByIds(ids);
-          if (!result.success || !result.data) throw new Error('Failed to fetch tools');
-          newItems = result.data;
-
-          if (newItems.length > 0) {
-            const itemTabs = groupToolsIntoTabs(newItems);
-            newTabs = mergeTabsWithScaffold(itemTabs, scaffoldTabs, newSelection);
-          } else {
-            newTabs = scaffoldTabs;
-          }
-          break;
-        }
-
-        case 'equipment': {
-          const ids = await getInventorySelectionIds('equipment', newSelection);
-          const result = await getEquipmentByIds(ids);
-          if (!result.success || !result.data) throw new Error('Failed to fetch equipment');
-          newItems = result.data;
-
-          if (newItems.length > 0) {
-            const itemTabs = groupEquipmentIntoTabs(newItems);
-            newTabs = mergeTabsWithScaffold(itemTabs, scaffoldTabs, newSelection);
-          } else {
-            newTabs = scaffoldTabs;
-          }
-          break;
-        }
-      }
+      const newTabs = items.length
+        ? mergeTabsWithScaffold(groupItemsIntoTabs(items, activeView), scaffoldTabs)
+        : scaffoldTabs;
+      const tabsById = new Map(newTabs.map(tab => [tab.id, tab]));
 
       // ─── Merge categorySelection ──────────────────────────────────────────
 
@@ -318,25 +189,20 @@ export const useCategoryManagement = (): UseCategoryManagementResult => {
 
       const newSelectionsToMerge: Record<string, ItemSelection> = {};
 
-      newItems.forEach(item => {
-        if (!item.id || liveSelections[item.id]) return;
+      items.forEach(item => {
+        const id = String(item.id);
+        if (liveSelections[id]) return;
 
-        const itemSection = activeView === 'products' ? item.section : item.sectionName;
-        const itemCategory = activeView === 'products' ? item.category : item.categoryName;
-
-        const itemTab = newTabs.find(tab =>
-          tab.section === itemSection && tab.category === itemCategory
-        );
-
+        const itemTab = tabsById.get(`${item.sectionName ?? ''}-${item.categoryName ?? ''}`);
         if (itemTab) {
-          newSelectionsToMerge[item.id] = {
+          newSelectionsToMerge[id] = {
             isSelected: false,
             quantity: 1,
             categoryTabId: itemTab.id,
             addedAt: Date.now(),
             itemName: item.name,
-            itemSku: item.sku || '',
-            unitPrice: item.unitPrice || 0
+            itemSku: item.sku ?? '',
+            unitPrice: Number(item.unitPrice) || 0
           };
         }
       });

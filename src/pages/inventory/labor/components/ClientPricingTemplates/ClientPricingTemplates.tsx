@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { X, Plus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useAuthContext } from '../../../../../contexts/AuthContext';
 import { getLaborItems, updateLaborItem } from '../../../../../services/inventory/labor';
@@ -54,10 +54,21 @@ const Header: React.FC<{ title: string; subtitle?: string; onClose: () => void }
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 const ClientPricingTemplates: React.FC<ClientPricingTemplatesProps> = ({ isOpen, onClose }) => {
-    const { currentUser } = useAuthContext();
+    const { currentUser, membershipId } = useAuthContext();
+    if (!currentUser) return null;
+    return (
+        <PricingTemplatesModal
+            key={JSON.stringify([currentUser.uid, membershipId])}
+            userId={currentUser.uid}
+            isOpen={isOpen}
+            onClose={onClose}
+        />
+    );
+};
 
-    const [templates, setTemplates] = useState<PricingTemplate[]>([]);
-    const [loading, setLoading] = useState(true);
+const PricingTemplatesModal: React.FC<ClientPricingTemplatesProps & { userId: string }> = ({ isOpen, onClose, userId }) => {
+    const [templates, setTemplates] = useState<PricingTemplate[] | null>(null);
+    const templateRequest = useRef(0);
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
     const [view, setView] = useState<ViewMode>('list');
@@ -86,24 +97,24 @@ const ClientPricingTemplates: React.FC<ClientPricingTemplatesProps> = ({ isOpen,
     const [applying, setApplying] = useState(false);
     const [applyResult, setApplyResult] = useState<{ updated: number; total: number } | null>(null);
 
-    const showToast = (type: 'success' | 'error', msg: string) => {
+    const showToast = useCallback((type: 'success' | 'error', msg: string) => {
         setToast({ type, msg });
         setTimeout(() => setToast(null), 3500);
-    };
+    }, []);
 
     const loadTemplates = useCallback(async () => {
-        if (!currentUser) return;
-        setLoading(true);
+        const request = ++templateRequest.current;
         try {
             const result = await getPricingTemplates();
+            if (request !== templateRequest.current) return;
             if (!result.success) throw new Error(result.error);
             setTemplates(result.data ?? []);
         } catch {
+            if (request !== templateRequest.current) return;
+            setTemplates(previous => previous ?? []);
             showToast('error', 'Failed to load templates.');
-        } finally {
-            setLoading(false);
         }
-    }, [currentUser]);
+    }, [showToast]);
 
     useEffect(() => { if (isOpen) loadTemplates(); }, [isOpen, loadTemplates]);
 
@@ -144,7 +155,6 @@ const ClientPricingTemplates: React.FC<ClientPricingTemplatesProps> = ({ isOpen,
         if (!formProfiles.some(p => p.name && p.baseRate > 0)) {
             showToast('error', 'At least one complete pricing profile is required.'); return;
         }
-        if (!currentUser) return;
         setSaving(true);
         try {
             const payload = {
@@ -184,7 +194,7 @@ const ClientPricingTemplates: React.FC<ClientPricingTemplatesProps> = ({ isOpen,
 
     // ── Apply
     const handleApply = async () => {
-        if (!applyTemplate || !currentUser || !applyTradeId) {
+        if (!applyTemplate || !applyTradeId) {
             showToast('error', 'Select a trade to apply the template.'); return;
         }
         if (applyLevel === 'section' && !applySecId) { showToast('error', 'Select a section.'); return; }
@@ -194,7 +204,7 @@ const ClientPricingTemplates: React.FC<ClientPricingTemplatesProps> = ({ isOpen,
             const filters: Record<string, string> = { tradeId: applyTradeId };
             if (applyLevel === 'section') filters.sectionId = applySecId;
             if (applyLevel === 'category') filters.categoryId = applyCatId;
-            const result = await getLaborItems(currentUser.uid, filters);
+            const result = await getLaborItems(userId, filters);
             if (!result.success) throw new Error(result.error);
             const items = result.data ?? [];
             let updated = 0;
@@ -225,7 +235,7 @@ const ClientPricingTemplates: React.FC<ClientPricingTemplatesProps> = ({ isOpen,
                 <Toast toast={toast} />
                 <div className="flex-1 overflow-y-auto p-6">
                     <TemplateList
-                        templates={templates} loading={loading}
+                        templates={templates ?? []} loading={templates === null}
                         onEdit={openEdit} onDelete={handleDelete} onApply={openApply}
                     />
                 </div>
@@ -253,7 +263,7 @@ const ClientPricingTemplates: React.FC<ClientPricingTemplatesProps> = ({ isOpen,
                 />
                 <Toast toast={toast} />
                 <TemplateForm
-                    userId={currentUser!.uid}
+                    userId={userId}
                     mode={view}
                     name={formName} desc={formDesc} profiles={formProfiles}
                     tradeId={formTradeId} tradeName={formTradeName}
@@ -284,7 +294,7 @@ const ClientPricingTemplates: React.FC<ClientPricingTemplatesProps> = ({ isOpen,
                 />
                 <Toast toast={toast} />
                 <TemplateApply
-                    userId={currentUser!.uid}
+                    userId={userId}
                     template={applyTemplate}
                     level={applyLevel}
                     tradeId={applyTradeId} tradeName={applyTradeName}

@@ -180,3 +180,65 @@ test('search handles missing matches and whitespace without changing the hierarc
   }
   assert.equal(f.cpvc.children.length, 2);
 });
+
+for (const contentType of ['products', 'labor', 'tools', 'equipment']) {
+  test(`${contentType} applies the category using one matching-inventory lookup`, async () => {
+    const f = fixture(contentType);
+    f.bindings.setSelectedItems(new Set(['category:7']));
+    const items = [{id: 42, categoryId: 7, sectionId: 7}];
+    let requests = 0;
+    let applied = false;
+
+    await f.run('handleApply', {
+      buildSelection: f.run('buildSelection'),
+      setIsValidating() {},
+      setPendingSelection() { assert.fail('The category has a matching item'); },
+      async getInventorySelectionItems(kind, selection) {
+        requests++;
+        assert.equal(kind, contentType);
+        assert.equal(selection.categories[0].categoryId, '7');
+        return items;
+      },
+      onComplete(_selection, resolvedItems) {
+        applied = true;
+        assert.equal(resolvedItems, items);
+      },
+    })();
+
+    assert.equal(requests, 1);
+    assert.equal(applied, true);
+    assert.equal(f.state.error, null);
+  });
+}
+
+test('proceeding with an empty branch reuses the lookup results for the other branches', async () => {
+  const f = fixture();
+  f.bindings.setSelectedItems(new Set(['subcategory:7', 'type:7']));
+  const items = [{id: 42, subcategoryId: 8, typeId: 7}];
+  let pendingSelection;
+  let emptyCategories;
+  let warning = false;
+
+  await f.run('handleApply', {
+    buildSelection: f.run('buildSelection'),
+    setIsValidating() {},
+    getInventorySelectionItems: async () => items,
+    setPendingSelection(value) { pendingSelection = value; },
+    setEmptyCategories(value) { emptyCategories = value; },
+    setShowEmptyWarning(value) { warning = value; },
+    onComplete() { assert.fail('The empty branch requires confirmation'); },
+  })();
+
+  assert.equal(warning, true);
+  assert.deepEqual(emptyCategories.map(branch => branch.name), ['Cements']);
+  assert.equal(pendingSelection.selection.types[0].typeId, '7');
+  let applied;
+  f.run('handleProceedAnyway', {
+    pendingSelection,
+    onComplete(_selection, resolvedItems) { applied = resolvedItems; },
+    setShowEmptyWarning() {},
+    setPendingSelection() {},
+    setEmptyCategories() {},
+  })();
+  assert.equal(applied, items);
+});

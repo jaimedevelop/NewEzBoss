@@ -219,6 +219,8 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
     const [rows, setRows] = useState<Entry[]>();
     const [draft, setDraft] = useState<{ id: string; text: string; name: string; location: string; item: boolean; punchItemNumbers?: number[] }>();
     const [error, setError] = useState('');
+    const [statusError, setStatusError] = useState('');
+    const [pendingStatus, setPendingStatus] = useState<Record<string, boolean>>({});
     const [loadError, setLoadError] = useState('');
     const [saving, setSaving] = useState(false);
     const [revision, setRevision] = useState(0);
@@ -236,20 +238,33 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
         return () => controller.abort();
     }, [path, revision]);
 
-    const save = async (entry?: Entry) => {
-        if (saving || (!entry && (!draft?.text.trim() || (draft.item && (!draft.name.trim() || !draft.location.trim()))))) return;
+    const setCompleted = async (entry: Entry, completed: boolean) => {
+        if (!canWrite || entry.id in pendingStatus) return;
+        setStatusError('');
+        setPendingStatus(current => ({ ...current, [entry.id]: completed }));
+        try {
+            const saved = await write<Entry>(`${path}/${entry.id}`, 'PATCH', { completed });
+            setRows(current => current?.map(row => row.id === saved.id ? saved : row));
+        } catch (error) {
+            setStatusError(message(error, 'Could not update the item.'));
+        } finally {
+            setPendingStatus(current => {
+                const next = { ...current };
+                delete next[entry.id];
+                return next;
+            });
+        }
+    };
+
+    const save = async () => {
+        if (saving || !draft?.text.trim() || (draft.item && (!draft.name.trim() || !draft.location.trim()))) return;
         setSaving(true);
         setError('');
         try {
-            if (entry) {
-                const saved = await write<Entry>(`${path}/${entry.id}`, 'PATCH', { completed: !entry.completed });
-                setRows(current => current?.map(row => row.id === saved.id ? saved : row));
-            } else if (draft) {
-                const { id, text, item, name, location } = draft;
-                const saved = await write<Entry>(path, 'POST', { id, text, ...(item ? { kind: 'item', name, location } : { punchItemNumbers: draft.punchItemNumbers }) });
-                setRows(current => [saved, ...(current ?? []).filter(row => row.id !== saved.id)]);
-                setDraft(undefined);
-            }
+            const { id, text, item, name, location } = draft;
+            const saved = await write<Entry>(path, 'POST', { id, text, ...(item ? { kind: 'item', name, location } : { punchItemNumbers: draft.punchItemNumbers }) });
+            setRows(current => [saved, ...(current ?? []).filter(row => row.id !== saved.id)]);
+            setDraft(undefined);
         } catch (error) {
             setError(message(error, 'Could not save the entry.'));
         } finally {
@@ -264,6 +279,7 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
             {loadError ? <p role="alert">{loadError} <button className="underline" onClick={() => setRevision(value => value + 1)}>Retry</button></p>
                 : !rows && <p role="status">Loading…</p>}
             {error && <p role="alert" className="text-red-700">{error}</p>}
+            {statusError && <p role="alert" className="text-red-700">{statusError}</p>}
             {rows && (punch ? !rows.some(entry => entry.completed !== undefined) : rows.length === 0) &&
                 <p>{punch ? 'No punch-list items yet.' : 'No update notes yet.'}</p>}
             {rows && canWrite && !draft && <div className="flex flex-wrap gap-2">
@@ -314,8 +330,9 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
             </form>}
             {rows?.map(entry => <article key={entry.id} className={entryCard}>
                 {entry.completed !== undefined && <label className={itemHeading}>
-                    <input type="checkbox" className="shrink-0" checked={entry.completed} disabled={!canWrite || saving} onChange={() => void save(entry)} />
-                    <span className={entry.completed ? 'line-through' : ''}>{itemTitle(entry)}</span>
+                    <input type="checkbox" className="shrink-0" checked={pendingStatus[entry.id] ?? entry.completed}
+                        disabled={!canWrite || entry.id in pendingStatus} onChange={event => void setCompleted(entry, event.target.checked)} />
+                    <span className={(pendingStatus[entry.id] ?? entry.completed) ? 'line-through' : ''}>{itemTitle(entry)}</span>
                 </label>}
                 {entry.location && <p><strong>Location:</strong> {entry.location}</p>}
                 {(entry.name || entry.completed === undefined) && <p className="whitespace-pre-wrap">{entry.completed !== undefined && <strong>Reason: </strong>}{entry.text}</p>}
