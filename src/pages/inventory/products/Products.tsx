@@ -9,6 +9,7 @@ import ProductModal from './components/productModal/ProductModal';
 import ProductCreationModal from './components/productModal/ProductCreationModal';
 import AddFromStoreModal from './components/productModal/AddFromStoreModal';
 import { deleteProduct, getProduct, getProductsPage, type InventoryProduct, type ProductFilters } from '../../../services';
+import { getCatalogUnitPrice } from '../../../services/inventory/products/products.utils';
 import { useIsMobile } from '../../../mobile/inventory/useIsMobile';
 import MobilePageHeader from '../../../mobile/inventory/MobilePageHeader';
 import MobileSearchBar from '../../../mobile/inventory/MobileSearchBar';
@@ -119,12 +120,6 @@ const Products: React.FC = () => {
     filterState.sizeFilter,
     filterState.stockFilter
   ].filter(Boolean).length, [filterState]);
-
-  const getCheapestPrice = (p: InventoryProduct): string =>
-    `$${(p.priceEntries?.length
-      ? Math.min(...p.priceEntries.map(e => e.price))
-      : (p.unitPrice || 0)
-    ).toFixed(2)}`;
 
   const matchesAllWords = (p: InventoryProduct, term: string): boolean => {
     const words = term.toLowerCase().split(/\s+/).filter(Boolean);
@@ -346,7 +341,7 @@ const Products: React.FC = () => {
               id={p.id!}
               title={p.name}
               imageUrl={p.imageUrl}
-              price={getCheapestPrice(p)}
+              price={`$${getCatalogUnitPrice(p).toFixed(2)}`}
               onView={id => navigate(`/products/${id}/detail`)}
             />
           ))}

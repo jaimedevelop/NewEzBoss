@@ -70,6 +70,7 @@ import { CollectionImportModal } from './estimateDashboard/estimateTab/Collectio
 import { LineItemsToBottomButton } from './estimateDashboard/estimateTab/LineItemsSection';
 // import { convertCollectionToLineItems } from '../../../services/estimates/estimates.inventory';
 import EstimateClientModal from './EstimateClientModal';
+import { issueSaleInvoice, readRegister, registerKey, toCents, updateTransaction } from '../../pointOfSale/register';
 import type { LineItem as ImportedLineItem } from '../../../services/estimates';
 
 interface LineItem {
@@ -263,6 +264,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
   const parentEstimateId = searchParams.get('parent') || undefined;
   const isChangeOrder = mode === 'change-order';
   const sourceProjectId = isChangeOrder ? null : searchParams.get('projectId');
+  const transactionId = !isChangeOrder && !sourceProjectId ? searchParams.get('posTransaction') : null;
   const [sourceProject, setSourceProject] = useState<ProjectWithId | null>(null);
   const [sourceProjectError, setSourceProjectError] = useState(false);
 
@@ -281,7 +283,14 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
   const [showInventoryPicker, setShowInventoryPicker] = useState(false);
   const [showCollectionImport, setShowCollectionImport] = useState(false);
   const [showEditClientModal, setShowEditClientModal] = useState(false);
-  const { currentUser, userProfile, canAccessFeature, canPerform, accountKind } = useAuthContext();
+  const { currentUser, userProfile, canAccessFeature, canPerform, accountKind, membershipId } = useAuthContext();
+  const storageKey = registerKey(currentUser?.uid, membershipId);
+  const [transaction] = useState(() => transactionId
+    ? readRegister(storageKey).transactions?.find(row => row.requestId === transactionId)
+    : undefined);
+  const posOrder = transaction?.document;
+  const invoiceSource = React.useRef(transaction?.sourceId);
+  const savingInvoice = React.useRef(false);
   const [companyTaxRate, setCompanyTaxRate] = useState<number | null>(null);
   useEffect(() => {
     let active = true;
@@ -307,26 +316,28 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
     estimateNumber: '',
     poNumber: '',
     projectId: '',
-    customerName: '',
-    customerEmail: '',
-    customerPhone: '',
+    customerName: posOrder?.customerName ?? '',
+    customerEmail: posOrder?.customerEmail ?? '',
+    customerPhone: posOrder?.customerPhone ?? '',
     serviceAddress: '',
     serviceAddress2: '',
     serviceCity: '',
     serviceState: '',
     serviceZipCode: '',
-    projectDescription: '',
-    lineItems: [],
+    projectDescription: posOrder?.projectDescription ?? '',
+    lineItems: posOrder?.lineItems.map(item => ({
+      ...item, quantity: String(item.quantity), unitPrice: String(item.unitPrice),
+    })) ?? [],
     pictures: [],
     documents: [],
-    subtotal: 0,
+    subtotal: posOrder?.subtotal ?? 0,
     discount: 0,
     discountType: 'percentage',
-    tax: 0,
+    tax: posOrder?.taxRate ?? 0,
     depositType: 'none',
     depositValue: 0,
     paymentSchedule: null,
-    total: 0,
+    total: posOrder?.total ?? 0,
     createdDate: '',
     validUntil: '',
     notes: '',
@@ -386,10 +397,10 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
   }, [currentUser?.uid, accountKind, formData.accountId]);
 
   useEffect(() => {
-    if (!isChangeOrder && defaultTaxRate != null) {
+    if (!isChangeOrder && !transactionId && defaultTaxRate != null) {
       setFormData(prev => ({ ...prev, tax: normalizeDefaultTaxRate(defaultTaxRate) }));
     }
-  }, [isChangeOrder, defaultTaxRate]);
+  }, [isChangeOrder, transactionId, defaultTaxRate]);
 
   const loadParentEstimate = async () => {
     if (!parentEstimateId) {
@@ -646,7 +657,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
     const taxableAmount = subtotal - discountAmount;
     const taxAmount = (taxableAmount * tax) / 100;
 
-    return { subtotal, total: taxableAmount + taxAmount };
+    return { subtotal, total: transactionId ? toCents(taxableAmount + taxAmount) / 100 : taxableAmount + taxAmount };
   };
 
   const updateLineItems = (updater: (items: LineItem[]) => LineItem[]) => {
@@ -781,9 +792,30 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
     return () => clearTimeout(timer);
   }, [alert]);
 
+  const finishTransactionInvoice = async (sourceId: string) => {
+    const invoice = await issueSaleInvoice({ id: sourceId });
+    if (transactionId) updateTransaction(storageKey, transactionId, { sourceId, invoiceId: invoice.id });
+    navigate(`/estimates/${invoice.id}`, { replace: true });
+  };
+
   const saveEstimate = async (status: 'draft' | 'sent' = 'draft') => {
+    if (transactionId && (!transaction || !canPerform('write:estimates') || savingInvoice.current)) return;
     let contactNotice: string | undefined;
+    if (transactionId) savingInvoice.current = true;
     try {
+      if (transactionId) {
+        const latest = readRegister(storageKey).transactions?.find(row => row.requestId === transactionId);
+        if (latest?.invoiceId) {
+          navigate(`/estimates/${latest.invoiceId}`, { replace: true });
+          return;
+        }
+        const sourceId = latest?.sourceId ?? invoiceSource.current;
+        if (sourceId) {
+          setLoading(true);
+          await finishTransactionInvoice(sourceId);
+          return;
+        }
+      }
       if (!formData.customerName.trim()) {
         setAlert({ type: 'error', message: 'Customer name is required.' });
         setLoading(false);
@@ -829,7 +861,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
         subtotal: formData.subtotal,
         discount: formData.discount,
         discountType: formData.discountType,
-        tax: taxAmount,
+        tax: transactionId ? toCents(taxAmount) / 100 : taxAmount,
         taxRate: formData.tax, // Tax rate as percentage
         depositType: formData.depositType,
         depositValue: formData.depositValue,
@@ -858,7 +890,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
       } else {
         // Create as regular Estimate; capture the server-assigned number
         // for display since we never generated one client-side.
-        const row = await createEstimateRow(estimateData);
+        const row = await createEstimateRow(estimateData, transactionId ?? undefined);
         estimateId = String(row.id);
         if (row.companyContactsAdded) contactNotice = companyContactsAddedMessage(row.companyContactsAdded);
         estimateNumber = row.estimateNumber;
@@ -881,6 +913,13 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
           pictures: uploadedPictures,
           documents: uploadedDocuments
         });
+      }
+
+      if (transactionId) {
+        invoiceSource.current = estimateId;
+        updateTransaction(storageKey, transactionId, { sourceId: estimateId });
+        await finishTransactionInvoice(estimateId);
+        return;
       }
 
       const entityType = isChangeOrder ? 'Change order' : 'Estimate';
@@ -911,6 +950,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
       setAlert({ type: 'error', message: contactNotice ? `${contactNotice} ${message}` : message });
       console.error('Error saving estimate:', error);
     } finally {
+      savingInvoice.current = false;
       setLoading(false);
     }
   };
@@ -930,6 +970,20 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
       Back to project
     </Link>
   );
+  if (transactionId && (!transaction || !canPerform('write:estimates'))) {
+    return <p role="alert" className="p-4">This transaction is unavailable for invoicing.</p>;
+  }
+  if (transaction?.invoiceId) {
+    return <Link className="secondary" to={`/estimates/${transaction.invoiceId}`}>Open Invoice</Link>;
+  }
+  if (transactionId && invoiceSource.current) {
+    return <div className="space-y-4 p-4">
+      <h1 className="text-2xl font-semibold">Create Invoice</h1>
+      {alert && <Alert type={alert.type}>{alert.message}</Alert>}
+      <LoadingButton type="button" loading={loading} onClick={() => void saveEstimate()}>Retry Invoice</LoadingButton>
+    </div>;
+  }
+
   if (sourceProjectId && sourceProject?.id !== sourceProjectId) {
     return (
       <div className="space-y-3 p-4">
@@ -946,7 +1000,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
       <div className="flex items-center gap-3 mb-6">
         <FileText className={`w-6 h-6 ${isChangeOrder ? 'text-orange-600' : 'text-orange-600'}`} />
         <h1 className="text-2xl font-semibold text-gray-900">
-          {isChangeOrder ? 'Create Change Order' : 'Create New Estimate'}
+          {isChangeOrder ? 'Create Change Order' : transactionId ? 'Create Invoice' : 'Create New Estimate'}
         </h1>
       </div>
 
@@ -1322,7 +1376,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
               loading={loading}
               disabled={estimateCreated}
             >
-              Create Estimate
+              {transactionId ? 'Create Invoice' : 'Create Estimate'}
             </LoadingButton>
           </div>
         </div>

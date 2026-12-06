@@ -1,0 +1,77 @@
+.pos-register-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8.75rem, 46%);
+  align-items: start;
+  gap: 0.5rem;
+}
+
+@media (min-width: 640px) {
+  .pos-register-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 38%);
+    gap: 1rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .pos-register-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(21rem, 32%, 25rem);
+    gap: 1.25rem;
+  }
+}
+
+.pos-labor-picker {
+  position: relative;
+  --pos-labor-row-height: 2rem;
+}
+
+.pos-labor-dropdown {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  top: calc(100% + 0.25rem);
+}
+
+.pos-labor-results {
+  max-height: min(calc(10 * var(--pos-labor-row-height)), 48dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.pos-labor-option {
+  height: var(--pos-labor-row-height);
+}
+
+.pos-labor-search {
+  padding-inline-end: 5rem;
+}
+
+.pos-labor-search::-webkit-search-cancel-button {
+  display: none;
+}
+
+.pos-labor-search-actions {
+  position: absolute;
+  inset-inline-end: 0.25rem;
+  inset-block: 0.25rem 0;
+  display: flex;
+  align-items: center;
+}
+
+@media print {
+  body:has(.pos-receipt) :not(:has(.pos-receipt), .pos-receipt, .pos-receipt *) {
+    display: none !important;
+  }
+
+  body:has(.pos-receipt),
+  body :has(.pos-receipt) {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .pos-receipt {
+    max-width: none;
+    border: 0;
+  }
+}

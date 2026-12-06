@@ -1,3 +1,4 @@
+import { getCatalogUnitPrice } from '../../../../services/inventory/products/products.utils';
 import { EzBossLoader } from '../../../../mainComponents/ui/EzBossLoader';
 import BusinessActionButton from '../../../../mainComponents/ui/BusinessActionButton';
 import React from 'react';
@@ -95,16 +96,6 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
     return parts;
   };
 
-  const getMostExpensivePrice = (product: ProductsProduct): number => {
-    if (product.priceEntries && product.priceEntries.length > 0) {
-      const prices = product.priceEntries.map(entry => entry.price).filter(price => price > 0);
-      if (prices.length > 0) {
-        return Math.max(...prices);
-      }
-    }
-    return product.unitPrice || 0;
-  };
-
   if (loading) {
     return (
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
@@ -172,7 +163,7 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
                 const stockStatus = getStockStatus(product.onHand, product.minStock);
                 const StatusIcon = stockStatus.icon;
                 const familyParts = getProductFamily(product);
-                const mostExpensivePrice = getMostExpensivePrice(product);
+                const unitPrice = getCatalogUnitPrice(product);
                 
                 return (
                   <tr key={product.id} className="hover:bg-gray-50 transition-colors duration-150">
@@ -254,7 +245,7 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-gray-900">
-                        ${mostExpensivePrice.toFixed(2)}
+                        ${unitPrice.toFixed(2)}
                       </div>
                       <div className="text-xs text-gray-500">per {product.unit}</div>
                       {product.priceEntries && product.priceEntries.length > 1 && (

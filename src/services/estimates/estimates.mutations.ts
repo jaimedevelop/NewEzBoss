@@ -64,12 +64,13 @@ export const createEstimate = async (estimateData: EstimateData): Promise<string
  * server-assigned estimateNumber) so callers can display it without an
  * extra fetch.
  */
-export const createEstimateRow = async (estimateData: EstimateData): Promise<ApiEstimateRow> => {
+export const createEstimateRow = async (estimateData: EstimateData, creationRequestId?: string): Promise<ApiEstimateRow> => {
   try {
     // If the caller supplies estimateNumber (e.g. the user edited the
     // previewed number), the backend honors it and errors on a duplicate;
     // otherwise it assigns the next number atomically itself.
     const body = removeUndefined({
+      creationRequestId,
       estimateNumber: (estimateData as any).estimateNumber,
       ...buildScalarPayload(estimateData),
       companyContactAdditions: companyContactAdditions(estimateData.clientSnapshot),

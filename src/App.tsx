@@ -36,6 +36,7 @@ import Login from './pages/landing/Login';
 import SignUp from './pages/landing/SignUp';
 import Onboarding from './pages/landing/Onboarding';
 const People = React.lazy(() => import('./pages/people/People'));
+const PointOfSale = React.lazy(() => import('./pages/pointOfSale/PointOfSale'));
 const AccessControl = React.lazy(() => import('./pages/accessControl/AccessControl'));
 const Reports = React.lazy(() => import('./pages/reports/Reports'));
 const DatabaseManagement = React.lazy(() => import('./pages/databaseManagement/DatabaseManagement'));
@@ -235,6 +236,7 @@ const AppRoutes: React.FC = () => {
                   <Route path="/products" element={<PageGuard pageKey="inventory-products"><Products /></PageGuard>} />
                   <Route path="/products/:id/detail" element={<PageGuard pageKey="inventory-products"><ProductDetailPage /></PageGuard>} />
                   <Route path="/people" element={<PageGuard pageKey={['employees', 'clients']}><People /></PageGuard>} />
+                  <Route path="/point-of-sale" element={<PageGuard pageKey="estimates"><PointOfSale /></PageGuard>} />
                   <Route path="/access-control" element={<PageGuard pageKey="access-control"><AccessControl /></PageGuard>} />
                   <Route path="/database-management" element={<PageGuard pageKey="database-management"><DatabaseManagement /></PageGuard>} />
                   <Route path="/finances" element={<PageGuard pageKey="finances"><Finances /></PageGuard>} />

@@ -193,9 +193,10 @@ const ProjectsList: React.FC = () => {
                             </thead>
                             <tbody className="divide-y divide-gray-200">
                                 {projects.map((project) => (
+                                    // Establish a containing block for the stretched link on table rows.
                                     <tr
                                         key={project.id}
-                                        className="group relative hover:bg-gray-50 transition-colors"
+                                        className="group relative translate-x-0 hover:bg-gray-50 transition-colors"
                                     >
                                         <td className="px-6 py-4">
                                             <div>

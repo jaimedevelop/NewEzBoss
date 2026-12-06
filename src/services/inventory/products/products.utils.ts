@@ -155,6 +155,14 @@ export const getStockSeverity = (
 };
 
 /**
+ * Use the highest positive store price for the catalog unit price.
+ */
+export function getCatalogUnitPrice(product: Pick<InventoryProduct, 'unitPrice' | 'priceEntries'>): number {
+  const prices = product.priceEntries?.map(entry => entry.price).filter(price => price > 0);
+  return prices?.length ? Math.max(...prices) : product.unitPrice || 0;
+}
+
+/**
  * Calculate product value (quantity × price)
  */
 export const calculateProductValue = (product: InventoryProduct): number => {

@@ -29,7 +29,7 @@ const Landing: React.FC = () => (
       <section className="ez-hero">
         <div className="ez-wrap ez-hero-grid">
           <div className="ez-hero-copy">
-            <p className="ez-eyebrow"><span /> BUILT FOR THE WAY CONTRACTORS WORK Impact-Site-Verification: 2569e5f2-9dbb-49a1-a61d-6b5cc0d76ad5</p>
+            <p className="ez-eyebrow"><span /> BUILT FOR THE WAY CONTRACTORS WORK</p>
             <h1>Less tedious estimates.<br /><em>More building.</em></h1>
             <p className="ez-lead">Put your imported data to work. Turn the materials and labor you already have into reusable collections—and your next estimate into a much shorter to-do.</p>
             <div className="ez-hero-actions"><Link className="ez-button" to="/landing/signup">Get started with EzBoss <ArrowRight size={19} /></Link><a className="ez-text-link" href="#how-it-works">See how it connects <ArrowDown size={17} /></a></div>
