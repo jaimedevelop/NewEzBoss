@@ -3,6 +3,7 @@ import { EzBossLoader } from '../../../../../mainComponents/ui/EzBossLoader';
 import BusinessActionButton from '../../../../../mainComponents/ui/BusinessActionButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Search, Store } from 'lucide-react';
+import { ApiError } from '../../../../../services/inventory/inventoryApi';
 import type { StoreResult, SupportedStore } from '../../../../../services/inventory/store';
 import { searchHomeDepotLinks, type HomeDepotLink } from '../../../../../services/inventory/store/adapters/homeDepot.adapter';
 import { parseStoreImport, STORE_IMPORT_REQUEST, STORE_IMPORT_RESULT, storeBrowseUrl, storeNames, storeProductUrl } from '../../../../../services/inventory/store/storeImporter';
@@ -45,16 +46,22 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
             sessionStorage.removeItem(STORE_IMPORT_RESULT);
             return;
         }
+        const id = crypto.randomUUID();
+        requestId.current = id;
+        sessionStorage.setItem(STORE_IMPORT_REQUEST, JSON.stringify({ id, store, expiresAt: Date.now() + 30 * 60 * 1000 }));
         const readImport = () => {
             if (!requestId.current) return;
             const raw = sessionStorage.getItem(STORE_IMPORT_RESULT);
             if (!raw) return;
             const item = parseStoreImport(raw, requestId.current, store);
-            clearImport();
+            sessionStorage.removeItem(STORE_IMPORT_RESULT);
             if (!item) {
                 setError('Product details could not be read. Open the store product page and try again.');
                 return;
             }
+            searchGeneration.current++;
+            setIsSearching(false);
+            setWaiting(false);
             setLinks([]);
             setResults([item]);
             setSelectedItemId(item.itemId);
@@ -85,7 +92,6 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
     const handleSearch = async () => {
         if (isSearching || !searchQuery.trim()) return;
         setError('');
-        clearImport();
         const generation = ++searchGeneration.current;
         setIsSearching(true);
         setHasSearched(false);
@@ -99,7 +105,11 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
             setLinks(matches.filter(match => storeProductUrl(match.url, 'home_depot')));
         } catch (error) {
             if (generation === searchGeneration.current) {
-                setError(error instanceof Error ? error.message : 'Could not search for products. Use Open in Home Depot.');
+                if (error instanceof ApiError && error.details?.code === 'STORE_BLOCKED') {
+                    setError('Home Depot blocked this search. Use Open in Home Depot, then send the product with the Chrome extension.');
+                } else {
+                    setError(error instanceof Error ? error.message : 'Could not search for products. Use Open in Home Depot.');
+                }
             }
         } finally {
             if (generation === searchGeneration.current) {
@@ -199,7 +209,7 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
                         <p className="mt-1" role="status">
                             {waiting
                                 ? 'On the store product page, open EzBoss Product Importer and choose Send Product to Add From Store.'
-                                : 'On desktop Chrome, use EzBoss Product Importer to bring details back from an open store product page.'}
+                                : 'On desktop Chrome, send an open product from EzBoss Product Importer while this dialog is open.'}
                         </p>
                     </div>
                     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

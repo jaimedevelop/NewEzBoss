@@ -17,7 +17,7 @@ function node(tag, text, className) {
   return el;
 }
 function appOrigin(value) {
-  try { const u = new URL(value); return ['https://ezboss.pro', 'https://www.ezboss.pro', 'http://localhost:5173'].includes(u.origin) && !u.username && !u.password ? u.origin : null; }
+  try { const u = new URL(value); return ['https://ezboss.pro', 'https://www.ezboss.pro', 'https://alpha.ezboss.pro', 'http://localhost:5173'].includes(u.origin) && !u.username && !u.password ? u.origin : null; }
   catch { return null; }
 }
 function activeProductStore(value) {
@@ -31,48 +31,59 @@ function activeProductStore(value) {
   } catch { /* Unsupported tab. */ }
 }
 
-async function sendStoreProduct() {
-  const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const store = activeProductStore(active?.url);
-  if (!store) return 'Open a Home Depot or Lowe’s product page first.';
-
-  const tabs = await chrome.tabs.query({ currentWindow: true });
+async function findStoreImportTargets(tabs) {
   const targets = [];
   for (const tab of tabs) {
-    if (!appOrigin(tab.url) || new URL(tab.url).pathname.replace(/\/$/, '') !== '/inventory/products') continue;
+    const origin = appOrigin(tab.url);
+    if (!origin) continue;
+    const path = new URL(tab.url).pathname.replace(/\/$/, '');
+    if (!['/products', '/inventory/products'].includes(path)) continue;
     try {
       const [frame] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: (key, origin) => {
-          if (location.origin !== origin || location.pathname.replace(/\/$/, '') !== '/inventory/products') return null;
-          return JSON.parse(sessionStorage.getItem(key));
+        func: (origin, path) => {
+          if (location.origin !== origin || location.pathname.replace(/\/$/, '') !== path) return null;
+          return JSON.parse(sessionStorage.getItem('ezboss_store_import_request'));
         },
-        args: ['ezboss_store_import_request', appOrigin(tab.url)],
+        args: [origin, path],
       });
       const request = frame?.result;
-      if (request?.store === store && typeof request.id === 'string' && request.expiresAt > Date.now()) {
-        targets.push({ tab, request });
+      if (['home_depot', 'lowes'].includes(request?.store) &&
+          typeof request.id === 'string' && request.expiresAt > Date.now()) {
+        targets.push({ tab, request, origin, path });
       }
     } catch { /* The tab may have closed or navigated. */ }
   }
-  if (!targets.length) return 'In EzBoss, choose Add From Store and open this retailer from the modal.';
-  if (targets.length > 1) return 'Close the extra Add From Store modals and try again.';
+  return targets;
+}
 
-  const product = await chrome.tabs.sendMessage(active.id, { action: 'getStoreProduct' }, { frameId: 0 });
-  if (!product || activeProductStore(product.url) !== store || new URL(product.url).pathname !== new URL(active.url).pathname) {
+async function sendStoreProduct() {
+  const tabs = await chrome.tabs.query({ currentWindow: true });
+  const active = tabs.find(tab => tab.active);
+  const store = activeProductStore(active?.url);
+  if (!store) return 'Open a Home Depot or Lowe’s product page first.';
+
+  const targets = (await findStoreImportTargets(tabs)).filter(target => target.request.store === store);
+  if (!targets.length) return 'Open Add From Store in EzBoss and select this retailer.';
+  if (targets.length > 1) return 'Close the extra Add From Store modals and try again.';
+  return deliverStoreProduct(active, targets[0]);
+}
+
+async function deliverStoreProduct(source, { tab, request, origin, path }) {
+  const product = await chrome.tabs.sendMessage(source.id, { action: 'getStoreProduct' }, { frameId: 0 });
+  if (!product || activeProductStore(product.url) !== request.store || new URL(product.url).pathname !== new URL(source.url).pathname) {
     return 'No product details found on this page. Open the product listing and try again.';
   }
-  const { tab, request } = targets[0];
   const [frame] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    func: (origin, request, product) => {
-      if (location.origin !== origin || location.pathname.replace(/\/$/, '') !== '/inventory/products') return false;
+    func: (origin, path, request, product) => {
+      if (location.origin !== origin || location.pathname.replace(/\/$/, '') !== path) return false;
       const current = JSON.parse(sessionStorage.getItem('ezboss_store_import_request'));
       if (current?.id !== request.id || current.store !== request.store || current.expiresAt <= Date.now()) return false;
       sessionStorage.setItem('ezboss_store_import_result', JSON.stringify({ ...product, requestId: request.id }));
       return true;
     },
-    args: [appOrigin(tab.url), request, product],
+    args: [origin, path, request, product],
   });
   if (!frame?.result) return 'Reopen Add From Store and try again.';
   await chrome.tabs.update(tab.id, { active: true });
@@ -321,13 +332,40 @@ document.getElementById('clearCollected').addEventListener('click', () => {
 
 // Send supplier data to EzBoss
 document.getElementById('sendToEzboss').addEventListener('click', () => {
-  chrome.storage.local.get([STORAGE_KEY, 'ezbossUrl', 'includeImages'], async (result) => {
+  return chrome.storage.local.get([STORAGE_KEY, 'ezbossUrl', 'includeImages'], async (result) => {
     console.log('🚀 [POPUP] Send button clicked');
     const suppliers = safeSuppliers(result[STORAGE_KEY]);
     console.log('📊 [POPUP] Suppliers to send:', suppliers);
 
     if (suppliers.length === 0) {
       alert('No suppliers to send');
+      return;
+    }
+
+    try {
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      const targets = await findStoreImportTargets(tabs);
+      if (targets.length > 1) {
+        alert('Close the extra Add From Store modals and try again.');
+        return;
+      }
+      if (targets.length === 1) {
+        const [target] = targets;
+        const scannedUrls = new Set(suppliers.map(supplier => supplier.url));
+        const matches = tabs.filter(tab => scannedUrls.has(tab.url) && activeProductStore(tab.url) === target.request.store);
+        if (matches.length !== 1) {
+          alert(matches.length
+            ? 'Leave one matching product in the scan, or use Send Product to Add From Store from the product tab you want.'
+            : 'Keep the matching product tab open and scan again.');
+          return;
+        }
+        const failure = await deliverStoreProduct(matches[0], target);
+        if (failure) alert(failure);
+        return;
+      }
+    } catch (error) {
+      console.error('Could not send the scanned product:', error);
+      alert('Could not send the scanned product. Refresh the store tab and scan again.');
       return;
     }
 
@@ -373,12 +411,13 @@ document.getElementById('sendToEzboss').addEventListener('click', () => {
         console.log('💉 [POPUP] Injecting data into existing tab:', ezbossTab.id);
         await chrome.scripting.executeScript({
           target: { tabId: ezbossTab.id },
-          func: (data) => {
+          func: (origin, data) => {
+            if (location.origin !== origin) throw new Error("EzBoss origin changed");
             console.log('📦 Extension injecting supplier data:', data);
             localStorage.setItem('ezboss_supplier_data', JSON.stringify(data));
             console.log('✅ Data stored in localStorage');
           },
-          args: [supplierData]
+          args: [ezbossUrl, supplierData]
         });
 
         // NOW navigate to products page and focus
@@ -398,12 +437,13 @@ document.getElementById('sendToEzboss').addEventListener('click', () => {
         console.log('💉 [POPUP] Injecting data into new tab:', ezbossTab.id);
         await chrome.scripting.executeScript({
           target: { tabId: ezbossTab.id },
-          func: (data) => {
+          func: (origin, data) => {
+            if (location.origin !== origin) throw new Error("EzBoss origin changed");
             console.log('📦 Extension injecting supplier data:', data);
             localStorage.setItem('ezboss_supplier_data', JSON.stringify(data));
             console.log('✅ Data stored in localStorage');
           },
-          args: [supplierData]
+          args: [ezbossUrl, supplierData]
         });
 
         // NOW navigate to products page

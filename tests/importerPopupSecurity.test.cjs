@@ -30,18 +30,24 @@ test('extension popup renders scraped markup as text and rejects credential-bear
 test('store product handoff validates the source and returns to the requesting tab without navigation', async () => {
   const ts = require('typescript');
   const request = { id: 'request-id', store: 'lowes', expiresAt: Date.now() + 60_000 };
-  const storeTab = { id: 1, url: 'https://www.lowes.com/pd/Example/123456?tracking=1' };
-  const appTab = { id: 2, url: 'http://localhost:5173/inventory/products' };
+  const storeTab = { id: 1, active: true, url: 'https://www.lowes.com/pd/Example/123456?tracking=1' };
+  const appTab = { id: 2, url: 'https://alpha.ezboss.pro/products' };
+  const manifest = JSON.parse(fs.readFileSync('EzBossImporter_chrome_extension/manifest.json'));
+  assert.ok(manifest.host_permissions.includes('https://alpha.ezboss.pro/*'));
+  const listeners = new Map();
   const keys = new Map([['ezboss_store_import_request', JSON.stringify(request)]]);
   const update = [];
   const context = vm.createContext({
     URL, console, Date, setTimeout() {},
-    document: { querySelectorAll: () => [], getElementById: () => ({ addEventListener() {}, classList: { add() {}, remove() {} } }) },
+    document: { querySelectorAll: () => [], getElementById: id => ({ addEventListener: (_event, listener) => listeners.set(id, listener), classList: { add() {}, remove() {} } }) },
     location: new URL(appTab.url),
     sessionStorage: { getItem: key => keys.get(key) ?? null, setItem: (key, value) => keys.set(key, value) },
     window: { close() {} },
+    alert: message => assert.fail(message),
     chrome: {
-      storage: { local: { get: (_keys, callback) => callback({}) } },
+      storage: { local: { get: (requested, callback) => callback(requested.includes('includeImages') && requested.includes('collectedSuppliers')
+        ? { collectedSuppliers: [{ supplier: 'Lowe’s', url: storeTab.url, sku: '123456', price: '12.00' }], ezbossUrl: 'https://untrusted.example' }
+        : {}) } },
       tabs: {
         query: async options => options.active ? [storeTab] : [appTab, storeTab],
         sendMessage: async () => ({ url: storeTab.url, name: 'Example', sku: '123456', price: '' }),
@@ -53,6 +59,13 @@ test('store product handoff validates the source and returns to the requesting t
   vm.runInContext(fs.readFileSync('EzBossImporter_chrome_extension/popup.js', 'utf8'), context);
   await vm.runInContext('sendStoreProduct()', context);
   assert.equal(JSON.stringify(update), JSON.stringify([{ tabId: 2, active: true }]));
+
+  keys.delete('ezboss_store_import_result');
+  update.length = 0;
+  // The scan action can run while the EzBoss tab is active and must preserve the open modal.
+  storeTab.active = false;
+  await listeners.get('sendToEzboss')();
+  assert.deepEqual(update, [{ tabId: 2, active: true }]);
 
   const { outputText } = ts.transpileModule(fs.readFileSync('src/services/inventory/store/storeImporter.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },

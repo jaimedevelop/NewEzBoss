@@ -512,7 +512,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "getStoreProduct") {
     const heading = document.querySelector('main h1, [itemprop="name"] h1, h1')?.textContent.trim();
     // A product URL alone can also point to an error page. Require product page evidence.
-    const hasProductDetails = document.querySelector('[itemprop="price"], meta[property="og:price:amount"], [data-testid="internet-number"], [data-testid="product-item-number"]') ||
+    const hasProductDetails = document.querySelector('[itemprop="price"], meta[property="og:price:amount"], [data-testid="internet-number"], [data-testid="product-item-number"], [data-automation-id="product-internet-number"], #product-internet-number, .pdp-details__internet-number, .product-details__internet-number') ||
       [...document.querySelectorAll('script[type="application/ld+json"]')].some(script => {
         try {
           const value = JSON.parse(script.textContent);
