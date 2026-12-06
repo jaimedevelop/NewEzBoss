@@ -1,3 +1,4 @@
+import { primaryActionClass } from '../../mainComponents/ui/primaryActionClass';
 import { EzBossLoader } from '../../mainComponents/ui/EzBossLoader';
 // src/pages/projects/ProjectDashboard.tsx
 
@@ -291,7 +292,7 @@ const ProjectDashboard: React.FC = () => {
                         {!project.archivedAt && canPerform('write:estimates') && canPerform('read:estimates') && (
                             <div className="flex flex-wrap gap-2">
                                 <Link to={`/estimates/new?projectId=${encodeURIComponent(project.id)}`}
-                                    className="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white">
+                                    className={primaryActionClass}>
                                     New Estimate
                                 </Link>
                                 <AddExistingEstimate key={project.id} projectId={project.id} onAdded={() => {

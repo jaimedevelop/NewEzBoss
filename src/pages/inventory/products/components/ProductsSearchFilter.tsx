@@ -1,3 +1,4 @@
+import { primaryActionClass } from '../../../../mainComponents/ui/primaryActionClass';
 import { preloadHierarchy } from '../../../../services/categories/hierarchyApi';
 // src/pages/products/components/ProductsSearchFilter.tsx
 import React, { useState, useEffect, useMemo } from 'react';
@@ -408,7 +409,7 @@ const ProductsSearchFilter: React.FC<ProductsSearchFilterProps> = ({
             </div>
             <button
               onClick={() => setShowUtilitiesModal(true)}
-              className="flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg hover:from-orange-600 hover:to-orange-700 transition-colors"
+              className={primaryActionClass}
             >
               <Settings className="h-5 w-5" />
               Utilities

@@ -1,3 +1,4 @@
+import { primaryActionClass } from '../../../../mainComponents/ui/primaryActionClass';
 import { Truck } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { InventoryPickerModal } from '../../../estimates/components/estimateDashboard/estimateTab/InventoryPickerModal';
@@ -239,7 +240,7 @@ function InventoryRow({ item, path, canAssign, canOrder, adding, onAdd, onSaved 
                     </label>
                     {error && <p role="alert" className="text-red-700">{error}</p>}
                     <div className="flex gap-3">
-                        <button className="rounded bg-orange-700 px-3 py-2 text-white" type="submit">{busy ? 'Saving…' : 'Save assignment'}</button>
+                        <button className={primaryActionClass} type="submit">{busy ? 'Saving…' : 'Save assignment'}</button>
                         <button type="button" onClick={() => setEditing(false)}>Cancel</button>
                     </div>
                 </fieldset>

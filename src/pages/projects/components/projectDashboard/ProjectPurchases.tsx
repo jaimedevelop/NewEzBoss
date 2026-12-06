@@ -1,3 +1,4 @@
+import { primaryActionClass } from '../../../../mainComponents/ui/primaryActionClass';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ApiError } from '../../../../services/estimates/estimatesApi';
@@ -187,7 +188,7 @@ function ShipmentDetails({ order, projectId, canEdit, onSaved }: {
                 className="block w-full rounded border p-2" /></label>
             {error && <p role="alert" className="text-red-700 sm:col-span-2">{error}</p>}
             <div className="flex gap-3 sm:col-span-2">
-                <button className="rounded bg-orange-700 px-3 py-2 text-white" type="submit">{busy ? 'Saving…' : 'Save shipment'}</button>
+                <button className={primaryActionClass} type="submit">{busy ? 'Saving…' : 'Save shipment'}</button>
                 <button type="button" onClick={() => { setEditing(false); setError(''); }}>Cancel</button>
             </div>
         </fieldset>

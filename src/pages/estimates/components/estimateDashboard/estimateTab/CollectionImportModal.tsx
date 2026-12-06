@@ -1,3 +1,4 @@
+import { primaryActionClass } from '../../../../../mainComponents/ui/primaryActionClass';
 // src/pages/estimates/components/estimateDashboard/CollectionImportModal.tsx
 
 import React, { useId, useState, useEffect, useRef, useCallback } from 'react';
@@ -369,7 +370,9 @@ export const CollectionImportModal: React.FC<CollectionImportModalProps> = ({
                         <button
                           onClick={() => collection.id && void handleImport(collection.id)}
                           disabled={!detailedCollection || importingId !== null || (productsOnly && (detail?.status !== 'ready' || !detail.lineItems.length))}
-                          className="w-full py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-medium transition-colors"
+                          className={productsOnly
+                            ? `${primaryActionClass} w-full`
+                            : 'w-full py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-medium transition-colors'}
                         >
                           {importingId === collection.id ? 'Importing...' : 'Import Collection'}
                         </button>

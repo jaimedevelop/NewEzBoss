@@ -1,3 +1,4 @@
+import { primaryActionClass } from '../../../../mainComponents/ui/primaryActionClass';
 import { useEffect, useId, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { clientsApiRequest, errorMessage } from '../../../../services/clients/clientsApi';
@@ -80,7 +81,7 @@ export default function ProjectDocumentation({ projectId, canUpload }: { project
                         className="min-w-0 space-y-4 rounded-lg border border-gray-200 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <h3 id={`${inputId}-${kind}-heading`} className="font-semibold text-gray-900">{title}</h3>
-                            {canUpload && <label className="relative inline-flex items-center gap-2 rounded-lg bg-orange-600 px-3 py-2 text-sm font-semibold text-white focus-within:ring-2 focus-within:ring-orange-700 focus-within:ring-offset-2 has-[:disabled]:opacity-50">
+                            {canUpload && <label className={`${primaryActionClass} relative focus-within:ring-2 focus-within:ring-orange-600 focus-within:ring-offset-2 has-[:disabled]:opacity-50`}>
                                 <Upload className="h-4 w-4" aria-hidden="true" /> {uploadLabel}
                                 <input type="file" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                                     disabled={busy || !items || !!loadError} onChange={event => {

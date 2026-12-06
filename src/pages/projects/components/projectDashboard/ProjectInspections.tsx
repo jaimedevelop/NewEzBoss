@@ -1,3 +1,4 @@
+import { primaryActionClass } from '../../../../mainComponents/ui/primaryActionClass';
 import { useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { clientsApiRequest } from '../../../../services/clients/clientsApi';
@@ -29,7 +30,6 @@ type Entry = { id: string; text: string; name?: string; location?: string; compl
 
 const labels = { previous: 'Previous Inspection', upcoming: 'Upcoming Inspection' };
 const input = 'block w-full rounded-lg border border-gray-300 p-2 mt-1';
-const primary = 'rounded-lg bg-orange-700 px-4 py-2 font-medium text-white disabled:opacity-50';
 const secondary = 'rounded-lg border border-gray-300 px-4 py-2 font-medium disabled:opacity-50';
 const today = () => {
     const date = new Date();
@@ -128,7 +128,7 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
             <div className="flex items-center justify-between gap-3">
                 <h2 className="text-xl font-bold">Inspections</h2>
                 {canWrite && rows && !draft && (
-                    <button type="button" className={`${primary} inline-flex items-center gap-2`} onClick={() => openDraft()} disabled={saving}>
+                    <button type="button" className={primaryActionClass} onClick={() => openDraft()} disabled={saving}>
                         <Plus size={20} aria-hidden="true" /> Add Inspection
                     </button>
                 )}
@@ -170,7 +170,7 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
                         {draft.status === 'failed' && <label className="block">Failure Reason<textarea className={input} required maxLength={4000} value={draft.failureReason}
                             onChange={event => setDraft({ ...draft, failureReason: event.target.value })} /></label>}
                         <div className="flex flex-wrap gap-2">
-                            <button className={primary} disabled={!draft.inspectorName.trim() || !draft.location.trim() || (draft.status === 'failed' && !draft.failureReason.trim())}>{saving ? 'Saving…' : 'Save Inspection'}</button>
+                            <button className={primaryActionClass} disabled={!draft.inspectorName.trim() || !draft.location.trim() || (draft.status === 'failed' && !draft.failureReason.trim())}>{saving ? 'Saving…' : 'Save Inspection'}</button>
                             <button type="button" className={secondary} onClick={() => { setDraft(undefined); setError(''); }}>Cancel</button>
                         </div>
                     </fieldset>
@@ -283,8 +283,8 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
             {rows && (punch ? !rows.some(entry => entry.completed !== undefined) : rows.length === 0) &&
                 <p>{punch ? 'No punch-list items yet.' : 'No update notes yet.'}</p>}
             {rows && canWrite && !draft && <div className="flex flex-wrap gap-2">
-                {punch && <button className={primary} onClick={() => setDraft({ id: crypto.randomUUID(), text: '', name: '', location: '', item: true })}>Add Punch-list Item</button>}
-                {(!punch || !onBack) && <button className={punch ? secondary : primary}
+                {punch && <button className={primaryActionClass} onClick={() => setDraft({ id: crypto.randomUUID(), text: '', name: '', location: '', item: true })}>Add Punch-list Item</button>}
+                {(!punch || !onBack) && <button className={punch ? secondary : primaryActionClass}
                     onClick={() => setDraft({ id: crypto.randomUUID(), text: '', name: '', location: '', item: false })}>Add Update Note</button>}
             </div>}
             {draft && canWrite && <form className={draft.item ? entryCard : 'space-y-2'} onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -324,7 +324,7 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
                     </div>
                 </details>}
                 <div className="flex flex-wrap gap-2">
-                    <button className={primary} disabled={saving || !draft.text.trim() || (draft.item && (!draft.name.trim() || !draft.location.trim()))}>{draft.item ? 'Save Item' : 'Save Note'}</button>
+                    <button className={primaryActionClass} disabled={saving || !draft.text.trim() || (draft.item && (!draft.name.trim() || !draft.location.trim()))}>{draft.item ? 'Save Item' : 'Save Note'}</button>
                     <button type="button" className={secondary} disabled={saving} onClick={() => { setDraft(undefined); setError(''); }}>Cancel</button>
                 </div>
             </form>}

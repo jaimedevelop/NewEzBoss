@@ -1,3 +1,4 @@
+import { primaryActionClass } from '../../../../mainComponents/ui/primaryActionClass';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { estimatesApiRequest } from '../../../../services/estimates/estimatesApi';
@@ -77,7 +78,7 @@ export default function ProjectTeam({ projectId, canAdd, onAdded }: {
         {team && <>
             {!team.members.length && <p className="text-gray-600">This project has no team members yet.</p>}
             {canAdd && !showAdd && <button type="button" onClick={() => setShowAdd(true)}
-                className="rounded-lg bg-orange-600 px-4 py-2 font-medium text-white">
+                className={primaryActionClass}>
                 {team.members.length ? 'Add team member' : 'Add members to the team!'}
             </button>}
             {canAdd && showAdd && <form onSubmit={addMember} className="space-y-3 rounded-lg border bg-white p-4">
@@ -86,7 +87,7 @@ export default function ProjectTeam({ projectId, canAdd, onAdded }: {
                     required maxLength={254} disabled={saving} className="w-full max-w-md rounded-lg border px-3 py-2" />
                 {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
                 <div className="flex gap-3">
-                    <button disabled={saving || !contact.trim()} className="rounded-lg bg-orange-600 px-4 py-2 text-white disabled:opacity-50">
+                    <button disabled={saving || !contact.trim()} className={primaryActionClass}>
                         {saving ? 'Adding…' : 'Add member'}
                     </button>
                     <button type="button" disabled={saving} onClick={() => { setShowAdd(false); setSaveError(''); }}>Cancel</button>

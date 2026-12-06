@@ -1,3 +1,4 @@
+import { primaryActionClass } from '../../../../mainComponents/ui/primaryActionClass';
 import { useRef, useState } from 'react';
 import { estimatesApiRequest, errorMessage } from '../../../../services/estimates/estimatesApi';
 import { apiRowToEstimate, type ApiEstimateRow } from '../../../../services/estimates/estimates.mapper';
@@ -71,7 +72,7 @@ export default function AddExistingEstimate({ projectId, onAdded }: { projectId:
                 <button type="button" className="rounded-lg px-3 py-2" disabled={loading || saving}
                     onClick={() => dialog.current?.close()}>Cancel</button>
                 {error && <button type="button" className="rounded-lg border px-3 py-2" onClick={() => void load()}>Refresh estimates</button>}
-                <button type="button" className="rounded-lg bg-orange-600 px-3 py-2 font-semibold text-white disabled:opacity-50"
+                <button type="button" className={primaryActionClass}
                     disabled={!selected || loading || saving} onClick={() => void add()}>
                     {saving ? 'Adding…' : 'Add Estimate'}
                 </button>
