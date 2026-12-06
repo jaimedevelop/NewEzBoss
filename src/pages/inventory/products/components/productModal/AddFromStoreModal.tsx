@@ -3,8 +3,9 @@ import { EzBossLoader } from '../../../../../mainComponents/ui/EzBossLoader';
 import BusinessActionButton from '../../../../../mainComponents/ui/BusinessActionButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Search, Store } from 'lucide-react';
-import { searchStoreProducts, type StoreResult, type SupportedStore } from '../../../../../services/inventory/store';
-import { parseStoreImport, STORE_IMPORT_REQUEST, STORE_IMPORT_RESULT, storeBrowseUrl, storeNames } from '../../../../../services/inventory/store/storeImporter';
+import type { StoreResult, SupportedStore } from '../../../../../services/inventory/store';
+import { searchHomeDepotLinks, type HomeDepotLink } from '../../../../../services/inventory/store/adapters/homeDepot.adapter';
+import { parseStoreImport, STORE_IMPORT_REQUEST, STORE_IMPORT_RESULT, storeBrowseUrl, storeNames, storeProductUrl } from '../../../../../services/inventory/store/storeImporter';
 
 interface AddFromStoreModalProps {
     isOpen: boolean;
@@ -18,6 +19,7 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
     onAddProducts,
 }) => {
     const [searchQuery, setSearchQuery] = useState('');
+    const [links, setLinks] = useState<HomeDepotLink[]>([]);
     const [results, setResults] = useState<StoreResult[]>([]);
     const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
     const [isSearching, setIsSearching] = useState(false);
@@ -53,6 +55,7 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
                 setError('Product details could not be read. Open the store product page and try again.');
                 return;
             }
+            setLinks([]);
             setResults([item]);
             setSelectedItemId(item.itemId);
             setError('');
@@ -86,21 +89,18 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
         const generation = ++searchGeneration.current;
         setIsSearching(true);
         setHasSearched(false);
+        setLinks([]);
         setResults([]);
         setSelectedItemId(null);
 
         try {
-            const data = await searchStoreProducts({
-                query: searchQuery,
-                stores: [store],
-            });
+            const matches = await searchHomeDepotLinks(searchQuery);
             if (generation !== searchGeneration.current) return;
-            setResults(data.results);
-            if (data.errors.length > 0) {
-                setError(data.errors[0].message);
+            setLinks(matches.filter(match => storeProductUrl(match.url, 'home_depot')));
+        } catch (error) {
+            if (generation === searchGeneration.current) {
+                setError(error instanceof Error ? error.message : 'Could not search for products. Use Open in Home Depot.');
             }
-        } catch {
-            if (generation === searchGeneration.current) setError('Failed to search for products. Please try again.');
         } finally {
             if (generation === searchGeneration.current) {
                 setIsSearching(false);
@@ -125,6 +125,7 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
         setIsSearching(false);
         setStore('home_depot');
         setSearchQuery('');
+        setLinks([]);
         setResults([]);
         setSelectedItemId(null);
         setHasSearched(false);
@@ -154,6 +155,7 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
                             onChange={event => {
                                 clearImport();
                                 setStore(event.target.value as SupportedStore);
+                                setLinks([]);
                                 setResults([]);
                                 setSelectedItemId(null);
                                 setHasSearched(false);
@@ -211,7 +213,7 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
                             </div>
                         )}
 
-                        {!isSearching && hasSearched && !error && results.length === 0 && (
+                        {!isSearching && hasSearched && !error && links.length === 0 && results.length === 0 && (
                             <div className="flex flex-col items-center justify-center h-48 text-gray-400">
                                 <Store className="w-8 h-8 mb-2 opacity-40" />
                                 <p className="text-sm">No results found. Try a different search term.</p>
@@ -223,6 +225,20 @@ const AddFromStoreModal: React.FC<AddFromStoreModalProps> = ({
                                 <Search className="w-8 h-8 mb-2 opacity-40" />
                                 <p className="text-sm">{store === 'home_depot' ? 'Search for products above to see results.' : 'Open Lowe’s to find a product.'}</p>
                             </div>
+                        )}
+
+                        {links.length > 0 && (
+                            <ul className="space-y-2" aria-label="Home Depot product links">
+                                {links.map(link => (
+                                    <li key={link.url}>
+                                        <a href={link.url} target="_blank" rel="noopener noreferrer"
+                                            onClick={openStore}
+                                            className="block rounded-lg border border-gray-200 p-3 text-sm font-medium text-orange-700 hover:border-orange-400">
+                                            {link.title}
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
                         )}
 
                         {!isSearching && results.length > 0 && (

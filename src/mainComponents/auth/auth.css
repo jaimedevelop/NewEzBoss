@@ -74,4 +74,43 @@
 .ez-identity-form,.ez-identity-actions{display:grid;gap:16px;min-width:0}.ez-identity-form label{display:grid;gap:6px;font-weight:600;min-width:0}.ez-identity-form input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box;border:1px solid #8b8f87;padding:10px;background:#fff;color:#202321}.ez-identity-form button,.ez-identity-actions button{min-height:46px;white-space:normal;padding:12px;touch-action:manipulation}.ez-identity-form [role=alert]{color:#a32212;overflow-wrap:anywhere}.ez-identity-form p{overflow-wrap:anywhere}.ez-identity-link{text-decoration:underline;text-align:left;color:#943d06;background:none}.ez-identity-form .ez-identity-check{display:flex;align-items:flex-start;font-weight:400;gap:12px}.ez-identity-check input{width:24px;height:24px;flex:none}.ez-identity-actions{margin-top:20px}.ez-auth-alternate{overflow-wrap:anywhere}.ez-auth-card a{text-decoration:underline}.ez-identity-form :focus-visible,.ez-identity-actions :focus-visible{outline:3px solid #943d06;outline-offset:3px}
 @media(max-width:360px){.ez-auth-card-content{padding:22px 16px}.ez-auth-main{width:calc(100% - 24px)}.ez-auth h1{font-size:26px}}
 
+.ez-identity-password-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ez-identity-password {
+  position: relative;
+}
+.ez-identity-form .ez-identity-password input:not([type=checkbox]) {
+  min-height: 46px;
+  padding-inline-end: 54px;
+}
+.ez-identity-password input::-ms-reveal {
+  display: none;
+}
+.ez-identity-form .ez-identity-password-toggle {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-end: 1px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: #f7f7f6;
+  color: #545952;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .ez-identity-form .ez-identity-password-toggle:hover {
+    background: #ededeb;
+  }
+}
+.ez-identity-form .ez-identity-password-toggle:focus-visible {
+  outline-offset: -4px;
+}
+
 .ez-identity-form~.ez-auth-alternate{display:flex;flex-wrap:wrap;gap:16px}.ez-identity-form .ez-identity-link{border:0;padding-left:0;font:inherit}.ez-identity-form .ez-auth-primary,.ez-identity-actions .ez-auth-primary{border:1px solid #a63e06;border-radius:3px}.ez-identity-actions>a{color:#943d06}.ez-identity-form button:disabled,.ez-identity-actions button:disabled{opacity:.55;cursor:wait}

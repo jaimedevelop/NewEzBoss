@@ -8,3 +8,13 @@ export async function searchHomeDepot(query: string, zipCode?: string): Promise<
     });
     return response.results;
 }
+
+export type HomeDepotLink = { title: string; url: string };
+
+export async function searchHomeDepotLinks(query: string): Promise<HomeDepotLink[]> {
+    const response = await inventoryApiRequest<{ links: HomeDepotLink[] }>('/inventory/store-search', {
+        method: 'POST',
+        body: JSON.stringify({ query, store: 'home_depot', mode: 'links' }),
+    });
+    return response.links;
+}

@@ -137,8 +137,14 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
     await retrySignOut.click();
     assert.equal(requests.filter(path=>path.endsWith('/sign-out')).length,1);
     await new Promise(resolve=>setTimeout(resolve, Math.max(0,signOutRetryAt+250-Date.now())));
-    await retrySignOut.click();
-    await page.waitForURL('**/landing/login');
+    await Promise.all([
+     page.waitForEvent('domcontentloaded'),
+     retrySignOut.click(),
+    ]);
+    assert.equal(new URL(page.url()).pathname, '/landing');
+    await page.getByRole('heading',{name:/Less tedious estimates/}).waitFor();
+    await page.getByRole('link',{name:'Sign in',exact:true}).first().click();
+    await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
     assert.equal(requests.filter(path=>path.endsWith('/sign-out')).length,2);
     await page.evaluate(()=>localStorage.removeItem('ezboss.cookie.signedOut'));
    }
@@ -147,7 +153,23 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
    if(process.env.AUTH_SCREENSHOT_DIRECTORY && [390,1280].includes(width)){await mkdir(process.env.AUTH_SCREENSHOT_DIRECTORY,{recursive:true});await page.screenshot({path:process.env.AUTH_SCREENSHOT_DIRECTORY+`/login-${width}.png`,fullPage:true});}
    if(width===1280){await page.evaluate(()=>document.body.style.zoom='2');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow at 200% zoom');await page.evaluate(()=>document.body.style.zoom='');}
    await page.getByLabel('Email',{exact:true}).fill('fixture@example.test');await page.getByLabel('Password',{exact:true}).fill('fixture password');
-   await page.getByRole('button',{name:'Show password',exact:true}).click();assert.equal(await page.getByLabel('Password',{exact:true}).getAttribute('type'),'text');
+   const passwordField=page.getByLabel('Password',{exact:true});
+   const showPassword=page.getByRole('button',{name:'Show password',exact:true});
+   assert.equal(await passwordField.getAttribute('type'),'password');
+   assert.equal(await showPassword.textContent(),'');
+   const fieldBounds=await passwordField.boundingBox(),toggleBounds=await showPassword.boundingBox();
+   assert.ok(toggleBounds.x>=fieldBounds.x && toggleBounds.x+toggleBounds.width<=fieldBounds.x+fieldBounds.width);
+   assert.ok(toggleBounds.y>=fieldBounds.y && toggleBounds.y+toggleBounds.height<=fieldBounds.y+fieldBounds.height);
+   if(width===1280){
+    const restingBackground=await showPassword.evaluate(button=>getComputedStyle(button).backgroundColor);
+    await showPassword.hover();
+    assert.notEqual(await showPassword.evaluate(button=>getComputedStyle(button).backgroundColor),restingBackground);
+   }
+   await showPassword.click();
+   assert.equal(await passwordField.getAttribute('type'),'text');
+   await page.getByRole('button',{name:'Hide password',exact:true}).press('Space');
+   assert.equal(await passwordField.getAttribute('type'),'password');
+   assert.equal(await passwordField.inputValue(),'fixture password');
    await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.waitForURL('**/mfa?**');await page.getByLabel('Authenticator code',{exact:true}).waitFor();
    assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('fixture password')),false);
    assert.ok(requests.some(path=>path.endsWith('/sign-in/email')));

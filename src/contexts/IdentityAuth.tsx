@@ -129,7 +129,7 @@ export function BetterIdentityProvider({ children }: { children: ReactNode }) {
     if (!cookieSignOutBarrier()) setCookieSignOutBarrier(true);
     try {
       await authRequest('/sign-out', {});
-      if (cookieSignOutBarrier()) window.location.replace('/landing/login');
+      if (cookieSignOutBarrier()) window.location.replace('/landing');
     } catch (error) {
       if (!cookieSignOutBarrier()) return;
       const failure = error as Error & { retryAfterSeconds?: number };
