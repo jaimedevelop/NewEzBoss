@@ -69,6 +69,7 @@ import { InventoryPickerModal } from './estimateDashboard/estimateTab/InventoryP
 import { CollectionImportModal } from './estimateDashboard/estimateTab/CollectionImportModal';
 import { LineItemsToBottomButton } from './estimateDashboard/estimateTab/LineItemsSection';
 // import { convertCollectionToLineItems } from '../../../services/estimates/estimates.inventory';
+import { customerPhoneDigits, validCustomerEmail } from '../../../utils/customerContact';
 import EstimateClientModal from './EstimateClientModal';
 import { issueSaleInvoice, readRegister, registerKey, toCents, updateTransaction } from '../../pointOfSale/register';
 import type { LineItem as ImportedLineItem } from '../../../services/estimates';
@@ -816,6 +817,12 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
           return;
         }
       }
+      const customerEmail = formData.customerEmail.trim();
+      const customerPhone = formData.customerPhone.trim();
+      if (transactionId && !validCustomerEmail(customerEmail)) {
+        setAlert({ type: 'error', message: 'Edit the client information and enter an email address such as name@example.com.' });
+        return;
+      }
       if (!formData.customerName.trim()) {
         setAlert({ type: 'error', message: 'Customer name is required.' });
         setLoading(false);
@@ -841,8 +848,8 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
         clientSnapshot: selectedClient ? { ...selectedClient } : undefined,
         customerId: selectedClient?.id ?? sourceProject?.clientId,
         customerName: formData.customerName.trim(),
-        customerEmail: formData.customerEmail.trim(),
-        customerPhone: formData.customerPhone.trim(),
+        customerEmail,
+        customerPhone: transactionId ? customerPhoneDigits(customerPhone) : customerPhone,
         serviceAddress: formData.serviceAddress.trim(),
         serviceAddress2: formData.serviceAddress2.trim(),
         serviceCity: formData.serviceCity.trim(),
@@ -890,7 +897,13 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
       } else {
         // Create as regular Estimate; capture the server-assigned number
         // for display since we never generated one client-side.
-        const row = await createEstimateRow(estimateData, transactionId ?? undefined);
+        const issueImmediately = transactionId && formData.pictures.length === 0 && formData.documents.length === 0;
+        const row = await createEstimateRow(estimateData, transactionId ?? undefined, transactionId ? { pointOfSale: true, issuePosInvoice: Boolean(issueImmediately) } : undefined);
+        if (issueImmediately && row.issuedInvoiceId) {
+          updateTransaction(storageKey, transactionId, { sourceId: String(row.id), invoiceId: String(row.issuedInvoiceId) });
+          navigate(`/estimates/${row.issuedInvoiceId}`, { replace: true });
+          return;
+        }
         estimateId = String(row.id);
         if (row.companyContactsAdded) contactNotice = companyContactsAddedMessage(row.companyContactsAdded);
         estimateNumber = row.estimateNumber;
@@ -980,7 +993,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
     return <div className="space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Create Invoice</h1>
       {alert && <Alert type={alert.type}>{alert.message}</Alert>}
-      <LoadingButton type="button" loading={loading} onClick={() => void saveEstimate()}>Retry Invoice</LoadingButton>
+      <LoadingButton type="button" loading={loading} onClick={() => void saveEstimate()}>Create Invoice</LoadingButton>
     </div>;
   }
 
@@ -1389,6 +1402,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
       {showEditClientModal && <EstimateClientModal
         value={{ ...formData, clientSnapshot: replacementClient || selectedClient, customerId: replacementClient?.id || selectedClient?.id }}
         readOnly={isChangeOrder}
+        validatePosContact={Boolean(transactionId)}
         onCompanyContactsAdded={added => setAlert({ type: 'success', message: companyContactsAddedMessage(added) })}
         onClose={() => { setShowEditClientModal(false); setReplacementClient(null); }}
         onChangeClient={() => {

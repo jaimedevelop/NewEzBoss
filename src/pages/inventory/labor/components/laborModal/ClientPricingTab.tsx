@@ -6,7 +6,9 @@ import {
 } from 'lucide-react';
 import { useLaborCreation } from '../../../../../contexts/LaborCreationContext';
 import { useAuthContext } from '../../../../../contexts/AuthContext';
+import { laborMaterialSubtotal } from '../../../../../services/inventory/labor/materialPricing';
 import type { PricingStrategy, MeasurementUnit } from '../../../../../services/inventory/labor/labor.types';
+import { buildClientPricingPreview } from '../clientPricingPreview';
 import type { PricingTemplate } from '../ClientPricingTemplates/types';
 import TemplateSuggestionBanner from './clientPricing/TemplateSuggestionBanner';
 import TemplatePickerModal from './clientPricing/TemplatePickerModal';
@@ -31,23 +33,17 @@ const UNITS: { value: MeasurementUnit; label: string; includedLabel: string }[] 
 
 type ProfileEntry = ReturnType<typeof useLaborCreation>['state']['formData']['pricingProfiles'][0];
 
-function previewProfile(p: ProfileEntry): string {
-    const n = parseFloat(p.baseRate);
-    if (!n) return '—';
-    const fmt = (v: number) => `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const unitMeta = UNITS.find(u => u.value === p.unit);
-    const unitLabel = unitMeta?.label ?? 'unit';
-    switch (p.strategy) {
-        case 'flat': return `${fmt(n)} flat`;
-        case 'tiered': {
-            const inc = parseFloat(p.includedUnits ?? '');
-            const ov = parseFloat(p.overageRate ?? '');
-            return inc && ov
-                ? `${fmt(n)} for ≤${inc} ${unitLabel}, then +${fmt(ov)}/${unitLabel}` : '—';
-        }
-        case 'hourly_passthrough': return `${fmt(n)}/hr`;
-        default: return '—';
-    }
+function previewProfile(p: ProfileEntry, materials: number): string {
+    const baseRate = parseFloat(p.baseRate);
+    if (!Number.isFinite(baseRate)) return '—';
+    return buildClientPricingPreview({
+        strategy: p.strategy,
+        unit: p.unit || undefined,
+        baseRate,
+        includedUnits: parseFloat(p.includedUnits) || undefined,
+        overageRate: parseFloat(p.overageRate) || undefined,
+        minimumCharge: parseFloat(p.minimumCharge) || undefined,
+    }, materials);
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -110,12 +106,7 @@ const ClientPricingTab: React.FC<ClientPricingTabProps> = ({
     const minProfile = profileRates.length ? Math.min(...profileRates) : null;
     const maxProfile = profileRates.length ? Math.max(...profileRates) : null;
 
-    // Materials cost summary
-    const materialTotal = materials.reduce((sum, m) => {
-        const qty = parseFloat(m.quantity);
-        const price = parseFloat(m.pricePerUnit);
-        return sum + (qty && price ? qty * price : 0);
-    }, 0);
+    const materialTotal = laborMaterialSubtotal(materials);
     const hasValidMaterials = materials.some(m => m.name && m.quantity && m.pricePerUnit);
 
     return (
@@ -175,7 +166,7 @@ const ClientPricingTab: React.FC<ClientPricingTabProps> = ({
                         {profiles.map((p, idx) => {
                             const isTiered = p.strategy === 'tiered';
                             const baseLabel = p.strategy === 'hourly_passthrough' ? 'Hourly Rate ($)' : 'Base Rate ($)';
-                            const preview = previewProfile(p);
+                            const preview = previewProfile(p, materialTotal);
                             const unitMeta = UNITS.find(u => u.value === p.unit);
                             const includedLabel = unitMeta?.includedLabel ?? 'Included Units';
 
@@ -294,8 +285,8 @@ const ClientPricingTab: React.FC<ClientPricingTabProps> = ({
 
                     {profileRates.length > 1 && (
                         <div className="flex gap-3 text-xs text-indigo-600">
-                            <span>Low: <strong>${minProfile?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
-                            <span>High: <strong>${maxProfile?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                            <span>Lowest base rate: <strong>${minProfile?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                            <span>Highest base rate: <strong>${maxProfile?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
                         </div>
                     )}
                 </div>
@@ -308,7 +299,7 @@ const ClientPricingTab: React.FC<ClientPricingTabProps> = ({
                         <Package className="h-5 w-5 text-amber-600" />
                         <div>
                             <h3 className="font-semibold text-gray-800">Materials</h3>
-                            <p className="text-xs text-gray-500">Optional variable materials that affect job cost</p>
+                            <p className="text-xs text-gray-500">Material costs are added once to each client labor package</p>
                         </div>
                     </div>
                     {!disabled && (

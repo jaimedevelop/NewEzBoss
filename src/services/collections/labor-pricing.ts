@@ -1,4 +1,5 @@
 import type { HourlyRate, LaborItem, PricingProfile } from '../inventory/labor/labor.types';
+import { laborMaterialSubtotal } from '../inventory/labor/materialPricing';
 import type { ItemSelection } from './collections.types';
 
 export interface LaborPricingResult {
@@ -57,7 +58,9 @@ export function calculateLaborPricing(
 
   let baseCharge = 0;
   let overageCharge = 0;
+  let materialsCharge = 0;
   if (selectedProfile) {
+    materialsCharge = laborMaterialSubtotal(labor.materialEntries);
     const baseRate = finiteNonNegative(selectedProfile.baseRate);
     switch (selectedProfile.strategy) {
       case 'flat': baseCharge = baseRate; break;
@@ -78,7 +81,7 @@ export function calculateLaborPricing(
   return {
     effectiveHours, workingDays, employeeHours, selectedProfile, selectedContractorRate,
     baseCharge, overageCharge, additionalScopeCharge,
-    clientTotal: baseCharge + overageCharge + additionalScopeCharge,
+    clientTotal: baseCharge + overageCharge + additionalScopeCharge + materialsCharge,
     contractorCost, errors,
   };
 }

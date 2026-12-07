@@ -324,6 +324,7 @@ export interface Estimate {
   id?: string;
   estimateNumber: string;
   poNumber?: string;
+  pointOfSale?: boolean;
   sourceEstimateId?: string | null;
   issuedInvoiceId?: string | null;
   issuedInvoiceNumber?: string | null;

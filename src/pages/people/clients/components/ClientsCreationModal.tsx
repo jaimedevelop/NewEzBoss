@@ -16,12 +16,14 @@ import { FormField } from '../../../../mainComponents/forms/FormField';
 import ModalPortal from '../../../../mainComponents/ui/ModalPortal';
 import { appendClientContacts } from '../../../../services/clients/clients.mutations';
 import { newDocumentContact } from '../../../../services/clients/clients.types';
+import { customerEmailPattern, customerPhoneDigits } from '../../../../utils/customerContact';
 import { localPhoneDigits } from '../../../../utils/phoneNumber';
 
 interface ClientsCreationModalProps {
   client: Client | null;
   isDuplicate?: boolean;
   readOnly?: boolean;
+  validatePosContact?: boolean;
   /** When false, service-address fields are returned to the caller but not persisted on the client. */
   persistServiceAddress?: boolean;
   snapshotOnly?: boolean;
@@ -50,6 +52,7 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
   client,
   isDuplicate = false,
   readOnly = false,
+  validatePosContact = false,
   persistServiceAddress = true,
   snapshotOnly = false,
   appendCompanyContacts = false,
@@ -58,6 +61,9 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
   onChangeClient,
   onSave,
 }) => {
+  const formatContactPhone = validatePosContact ? customerPhoneDigits : formatPhoneInput;
+  const phoneInputMode = validatePosContact ? 'numeric' : undefined;
+  const emailPattern = validatePosContact ? customerEmailPattern : undefined;
   const { currentUser } = useAuthContext();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -108,17 +114,18 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
         loadedClient.current?.isDuplicate === isDuplicate) return;
     loadedClient.current = { id: client?.id, isDuplicate };
     if (client) {
+      const displayPhone = validatePosContact ? customerPhoneDigits : formatPhoneNumber;
       setFormData({
         billTo: client.billTo || 'person',
         contactName: client.contactName || '',
         contactNote: client.contactNote || '',
-        companyPhone: formatPhoneNumber(client.companyPhone || ''),
+        companyPhone: displayPhone(client.companyPhone || ''),
         invoiceEmail: client.invoiceEmail || '',
-        additionalContacts: (client.additionalContacts || []).map(contact => ({ ...contact, phone: formatPhoneNumber(contact.phone) })),
+        additionalContacts: (client.additionalContacts || []).map(contact => ({ ...contact, phone: displayPhone(contact.phone) })),
         name: isDuplicate ? `${client.name || ''} (Copy)` : (client.name || ''),
         email: client.email || '',
-        phoneMobile: formatPhoneNumber(client.phoneMobile || ''),
-        phoneOther: formatPhoneNumber(client.phoneOther || ''),
+        phoneMobile: displayPhone(client.phoneMobile || ''),
+        phoneOther: displayPhone(client.phoneOther || ''),
         companyName: isDuplicate && client.billTo === 'company' ? `${client.companyName || ''} (Copy)` : client.companyName || '',
         clientType: client.clientType || '',
         notes: client.notes || '',
@@ -135,7 +142,7 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
         serviceZipCode: client.serviceZipCode || '',
       });
     }
-  }, [client, isDuplicate]);
+  }, [client, isDuplicate, validatePosContact]);
 
   const handleChange = (field: string, value: string | boolean) => {
     setFormData(prev => ({
@@ -301,13 +308,13 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
                   onChange={e => handleChange('companyName', e.target.value)} placeholder="ABC Corporation" />
               </FormField>
               <FormField label="Invoice Email" htmlFor="invoiceEmail" optional>
-                <InputField id="invoiceEmail" type="email" value={formData.invoiceEmail}
+                <InputField id="invoiceEmail" type="email" pattern={emailPattern} value={formData.invoiceEmail}
                   onChange={e => handleChange('invoiceEmail', e.target.value)} placeholder="accounts@example.com" />
                 <p className="text-xs text-gray-500 mt-1">Leave blank to use the contact email.</p>
               </FormField>
                   <FormField label="Company Phone Number" htmlFor="companyPhone">
-                    <InputField id="companyPhone" type="tel" value={formData.companyPhone}
-                      onChange={e => handleChange('companyPhone', formatPhoneInput(e.target.value))}
+                    <InputField id="companyPhone" type="tel" inputMode={phoneInputMode} value={formData.companyPhone}
+                      onChange={e => handleChange('companyPhone', formatContactPhone(e.target.value))}
                       placeholder="(555)-123-4567" />
                   </FormField>
               <FormField label="Client Type" htmlFor="clientType">
@@ -337,7 +344,7 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
               <FormField label="Contact Email" htmlFor="email" optional>
                 <InputField
                   id="email"
-                  type="email"
+                  type="email" pattern={emailPattern}
                   value={formData.email}
                   onChange={(e) => handleChange('email', e.target.value)}
                   placeholder="john@example.com"
@@ -347,9 +354,9 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
               <FormField label="Contact Number" htmlFor="phoneMobile">
                 <InputField
                   id="phoneMobile"
-                  type="tel"
+                  type="tel" inputMode={phoneInputMode}
                   value={formData.phoneMobile}
-                  onChange={(e) => handleChange('phoneMobile', formatPhoneInput(e.target.value))}
+                  onChange={(e) => handleChange('phoneMobile', formatContactPhone(e.target.value))}
                   placeholder="(555)-123-4567"
                 />
               </FormField>
@@ -374,7 +381,7 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
               <FormField label="Email" htmlFor="email" optional>
                 <InputField
                   id="email"
-                  type="email"
+                  type="email" pattern={emailPattern}
                   value={formData.email}
                   onChange={(e) => handleChange('email', e.target.value)}
                   placeholder="john@example.com"
@@ -384,9 +391,9 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
               <FormField label="Mobile Phone" htmlFor="phoneMobile">
                 <InputField
                   id="phoneMobile"
-                  type="tel"
+                  type="tel" inputMode={phoneInputMode}
                   value={formData.phoneMobile}
-                  onChange={(e) => handleChange('phoneMobile', formatPhoneInput(e.target.value))}
+                  onChange={(e) => handleChange('phoneMobile', formatContactPhone(e.target.value))}
                   placeholder="(555)-123-4567"
                 />
               </FormField>
@@ -394,9 +401,9 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
               <FormField label="Other Phone" htmlFor="phoneOther">
                 <InputField
                   id="phoneOther"
-                  type="tel"
+                  type="tel" inputMode={phoneInputMode}
                   value={formData.phoneOther}
-                  onChange={(e) => handleChange('phoneOther', formatPhoneInput(e.target.value))}
+                  onChange={(e) => handleChange('phoneOther', formatContactPhone(e.target.value))}
                   placeholder="(555)-987-6543"
                 />
               </FormField>
@@ -475,8 +482,10 @@ const ClientsCreationModal: React.FC<ClientsCreationModalProps> = ({
                         pendingContactFocus.current = null;
                       }
                     } : undefined} type={field === 'phone' ? 'tel' : field === 'email' ? 'email' : 'text'}
+                    inputMode={field === 'phone' ? phoneInputMode : undefined}
+                    pattern={field === 'email' ? emailPattern : undefined}
                     value={contact[field] || ''} onChange={e => {
-                      const value = field === 'phone' ? formatPhoneInput(e.target.value) : e.target.value;
+                      const value = field === 'phone' ? formatContactPhone(e.target.value) : e.target.value;
                       setFormData(prev => ({ ...prev, additionalContacts: prev.additionalContacts.map((item, i) => i === index ? { ...item, [field]: value } : item) }));
                       setError('');
                     }} />

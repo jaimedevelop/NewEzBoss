@@ -142,6 +142,7 @@ export interface ApiEstimateRow {
   id: number;
   estimateNumber: string;
   poNumber?: string | null;
+  pointOfSale?: boolean;
   sourceEstimateId?: number | null;
   jobCompletedAt?: string | null;
   workOrderId?: string | null;
@@ -375,6 +376,7 @@ export const apiRowToEstimate = (row: ApiEstimateRow): EstimateWithId => {
     id: String(row.id),
     estimateNumber: row.estimateNumber,
     poNumber: row.poNumber ?? undefined,
+  pointOfSale: row.pointOfSale,
   sourceEstimateId: row.sourceEstimateId != null ? String(row.sourceEstimateId) : null,
   jobCompletedAt: row.jobCompletedAt ?? null,
   workOrderId: row.workOrderId ?? null,

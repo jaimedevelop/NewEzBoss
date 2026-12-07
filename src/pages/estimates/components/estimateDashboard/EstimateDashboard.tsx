@@ -415,7 +415,7 @@ const EstimateDashboardContent: React.FC = () => {
           estimate={estimate}
           onBack={handleBack}
           onTaxRateUpdate={estimate.invoiceNumber || estimate.issuedInvoiceId ? undefined : handleTaxRateUpdate}
-          onDelete={estimate.invoiceNumber || estimate.issuedInvoiceId ? undefined : handleDelete}
+          onDelete={!estimate.archivedAt && (estimate.pointOfSale || (!estimate.invoiceNumber && !estimate.issuedInvoiceId)) ? handleDelete : undefined}
           onDuplicate={handleDuplicate}
           isDuplicating={duplicating}
           onCreateInvoice={estimate.issuedInvoiceId || estimate.estimateState === 'invoice' || estimate.estimateState === 'change-order' ? undefined : handleConvertToInvoice}

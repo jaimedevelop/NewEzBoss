@@ -64,7 +64,11 @@ export const createEstimate = async (estimateData: EstimateData): Promise<string
  * server-assigned estimateNumber) so callers can display it without an
  * extra fetch.
  */
-export const createEstimateRow = async (estimateData: EstimateData, creationRequestId?: string): Promise<ApiEstimateRow> => {
+export const createEstimateRow = async (
+  estimateData: EstimateData,
+  creationRequestId?: string,
+  options?: { pointOfSale: true; issuePosInvoice?: boolean },
+): Promise<ApiEstimateRow> => {
   try {
     // If the caller supplies estimateNumber (e.g. the user edited the
     // previewed number), the backend honors it and errors on a duplicate;
@@ -80,7 +84,8 @@ export const createEstimateRow = async (estimateData: EstimateData, creationRequ
       paymentSchedule: (estimateData as any).paymentSchedule,
     });
 
-    return await estimatesApiRequest<ApiEstimateRow>('/estimates', {
+    const path = options?.issuePosInvoice ? '/estimates?issuePosInvoice=true' : options?.pointOfSale ? '/estimates?pointOfSale=true' : '/estimates';
+    return await estimatesApiRequest<ApiEstimateRow>(path, {
       method: 'POST',
       body: JSON.stringify(body),
     });

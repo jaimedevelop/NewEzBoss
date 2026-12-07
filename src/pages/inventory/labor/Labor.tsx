@@ -1,3 +1,5 @@
+import { laborMaterialSubtotal } from '../../../services/inventory/labor/materialPricing';
+import { buildClientPricingPreview } from './components/clientPricingPreview';
 import { useInventoryDeletion } from '../useInventoryDeletion';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -201,15 +203,16 @@ export const Labor: React.FC = () => {
   };
 
   const getCardFields = (item: LaborItem): CardField[] => {
-    const rate = item.flatRates?.[0]?.rate
-      ? `$${item.flatRates[0].rate.toFixed(2)}`
-      : item.hourlyRates?.[0]?.hourlyRate
-        ? `$${item.hourlyRates[0].hourlyRate.toFixed(2)}/hr`
-        : '—';
+    const profile = item.pricingProfiles?.find(option => option.isDefault) ?? item.pricingProfiles?.[0];
+    const flatRate = item.flatRates?.[0]?.rate;
+    const hourlyRate = item.hourlyRates?.[0]?.hourlyRate;
+    const rate = profile ? buildClientPricingPreview(profile, laborMaterialSubtotal(item.materialEntries))
+      : flatRate ? `$${flatRate.toFixed(2)}`
+      : hourlyRate ? `$${hourlyRate.toFixed(2)}/hr` : '—';
     return [
       { label: 'Trade', value: item.tradeName || '—' },
       { label: 'Category', value: item.categoryName || '—' },
-      { label: 'Rate', value: rate, valueColor: 'orange' },
+      { label: profile ? 'Client pricing' : 'Rate', value: rate, valueColor: 'orange' },
       { label: 'Section', value: item.sectionName || '—' }
     ];
   };

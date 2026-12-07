@@ -8,6 +8,7 @@ type ClientValue = Pick<Estimate, 'clientSnapshot' | 'customerId' | 'customerNam
 interface EstimateClientModalProps {
   value: ClientValue;
   readOnly?: boolean;
+  validatePosContact?: boolean;
   appendCompanyContacts?: boolean;
   onCompanyContactsAdded?: (added: { companyName: string; count: number }) => void;
   onClose: () => void;
@@ -27,7 +28,7 @@ const addressesMatch = (client: Pick<Client,
 );
 
 /** Edit the estimate-owned snapshot using the client form shared with People. */
-export default function EstimateClientModal({ value, readOnly = false, appendCompanyContacts = true, onCompanyContactsAdded, onClose, onChangeClient, onSave }: EstimateClientModalProps) {
+export default function EstimateClientModal({ value, readOnly = false, validatePosContact, appendCompanyContacts = true, onCompanyContactsAdded, onClose, onChangeClient, onSave }: EstimateClientModalProps) {
   const clientForEstimate = useMemo(() => {
     const snapshot = {
       ...value.clientSnapshot,
@@ -51,6 +52,7 @@ export default function EstimateClientModal({ value, readOnly = false, appendCom
     return <ClientsCreationModal
       client={clientForEstimate}
       readOnly={readOnly}
+      validatePosContact={validatePosContact}
       persistServiceAddress={false}
       snapshotOnly
       appendCompanyContacts={appendCompanyContacts}

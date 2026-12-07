@@ -126,12 +126,11 @@ export function orderDocument(cart: CartLine[], settings: RegisterSettings): Est
 }
 
 export async function completeSale(sale: PendingSale) {
-  const source = await createEstimateRow(sale.document, sale.requestId);
+  const source = await createEstimateRow(sale.document, sale.requestId, { pointOfSale: true });
   const sourceId = String(source.id);
   if (toCents(Number(source.total)) !== toCents(sale.document.total)) {
-    throw new Error('The invoice total differs from this sale. Review the source document before recording payment.');
+    throw new Error('The saved total differs from this sale. Review the source document before recording payment.');
   }
-  const invoice = await issueSaleInvoice(source);
   if (sale.payment) {
     const notes = [sale.payment.notes, `POS sale ${sale.requestId}`].filter(Boolean).join(' · ');
     const sourceDocument = await getEstimate(sourceId);
@@ -142,7 +141,7 @@ export async function completeSale(sale: PendingSale) {
       });
     }
   }
-  return invoice;
+  return { sourceId, invoiceId: source.issuedInvoiceId ? String(source.issuedInvoiceId) : undefined };
 }
 
 export async function issueSaleInvoice(source: { id: string | number; issuedInvoiceId?: string | number | null; issuedInvoiceNumber?: string | null }) {

@@ -141,7 +141,7 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedType = searchParams.get('type');
-  const typeFilter: EstimateTypeFilter = requestedType === 'deleted' || requestedType === 'draft' || requestedType === 'estimate' || requestedType === 'change-order' || requestedType === 'invoice' ? requestedType : 'all';
+  const typeFilter: EstimateTypeFilter = requestedType === 'deleted' || requestedType === 'draft' || requestedType === 'estimate' || requestedType === 'change-order' || requestedType === 'invoice' || requestedType === 'point-of-sale' ? requestedType : 'all';
   const isRecentlyDeleted = typeFilter === 'deleted';
   const [deletedEstimates, setDeletedEstimates] = useState<EstimateWithId[]>([]);
   const [now, setNow] = useState(Date.now());
@@ -193,6 +193,7 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
 
     if (typeFilter !== 'all' && !isRecentlyDeleted) {
       filtered = filtered.filter(estimate => {
+        if (typeFilter === 'point-of-sale') return estimate.pointOfSale;
         if (typeFilter === 'draft') {
           return estimate.estimateState === 'draft';
         } else if (typeFilter === 'estimate') {
@@ -309,7 +310,8 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
       ? createdDate.toLocaleDateString()
       : 'N/A';
     const confirmation = [
-      `Are you sure you wish to delete ${estimateNumber || 'this'} Estimate?`,
+      estimate.pointOfSale ? `Delete point-of-sale transaction ${estimateNumber || ''}?` : `Are you sure you wish to delete ${estimateNumber || 'this'} Estimate?`,
+      ...(estimate.pointOfSale ? ['The linked documents will move to Recently Deleted and the generated finance entry will be hidden.'] : []),
       '',
       `Client: ${clientName}`,
       ...(billingCompany ? [`Billing company: ${billingCompany}`] : []),
@@ -323,6 +325,12 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
     }
 
     deleteEstimate(estimateId).then(() => {
+      if (estimate.pointOfSale) {
+        setNow(Date.now());
+        void loadEstimates();
+        setAlert({ type: 'success', message: 'Point-of-sale transaction deleted.' });
+        return;
+      }
       setDeletingId(estimateId);
       setAlert({ type: 'success', message: `Estimate ${estimateDisplayName} deleted successfully!` });
     }).catch((error) => {
@@ -399,10 +407,12 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
       estimate: 0,
       changeOrder: 0,
       invoice: 0,
+      pointOfSale: 0,
       deleted: deletedEstimates.filter(estimate => Date.parse(estimate.archivedAt || '') + 30 * 86400000 > now).length
     };
 
     estimates.forEach(estimate => {
+      if (estimate.pointOfSale) counts.pointOfSale++;
       if (estimate.estimateState === 'draft') {
         counts.draft++;
       } else if (estimate.estimateState === 'estimate') {
@@ -678,7 +688,7 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
                     </td>
                     <td className="w-px px-2 py-4 whitespace-nowrap">
                       <span className={`inline-block px-2 py-0.5 text-[10px] leading-4 font-medium rounded-full border ${getEstimateStateColor(estimate.estimateState)} ${cellClass}`}>
-                        {getEstimateStateLabel(estimate.estimateState)}
+                        {getEstimateStateLabel(estimate.estimateState)}{estimate.pointOfSale && ' · POS'}
                       </span>
                     </td>
                     <td className="w-px px-2 py-4 whitespace-nowrap">

@@ -1,3 +1,4 @@
+import { laborMaterialSubtotal } from '../../services/inventory/labor/materialPricing';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ChevronDown, Plus, X } from 'lucide-react';
@@ -9,6 +10,8 @@ import type { CategoryFilters, InventorySelection } from './inventorySearch';
 import type { LaborItem } from '../../services/inventory/labor/labor.types';
 import { clientPrice, money, saleItemSource, toCents } from './register';
 import type { Charge, CheckoutMode, RegisterSettings, SaleItem, SaleItemSource } from './register';
+
+import { customerEmailPattern, customerPhoneDigits } from '../../utils/customerContact';
 
 export const primary = 'primary bg-gradient-to-r from-orange-700 to-orange-600 hover:from-orange-800 hover:to-orange-700';
 export const input = 'mt-1 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-200';
@@ -235,7 +238,7 @@ export function ItemEditor({ item, canImport, error, onSave, onClose }: {
   const rate = flatRates.find(option => `flat:${option.id}` === pricing);
   const unitLabel = profile?.strategy === 'hourly_passthrough' || profile?.unit === 'hours' ? 'Hours'
     : profile?.unit === 'sqft' ? 'Size (sq ft)' : profile?.unit === 'lnft' ? 'Size (linear ft)' : 'Count';
-  const importedPrice = profile ? clientPrice(profile, Number(units || 0), quantities) : rate?.rate;
+  const importedPrice = profile ? clientPrice(profile, Number(units || 0), quantities) + laborMaterialSubtotal(labor?.materialEntries) : rate?.rate;
   const cents = toCents(importedPrice ?? Number(price));
   const valid = title.trim() && (importedPrice !== undefined || price !== '') && Number.isSafeInteger(cents) && cents >= 0;
 
@@ -414,10 +417,12 @@ export function CheckoutEditor({ mode, total, error, onClose, onSubmit }: {
           <input className={input} maxLength={160} value={name} onChange={event => setName(event.target.value)} />
         </label>
         <label className="block">Customer email (optional)
-          <input className={input} type="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
+          <input className={input} type="email" autoComplete="email" pattern={customerEmailPattern}
+            title="Enter an email address such as name@example.com" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
         </label>
         <label className="block">Customer phone (optional)
-          <input className={input} type="tel" autoComplete="tel" maxLength={40} value={phone} onChange={event => setPhone(event.target.value)} />
+          <input className={input} type="tel" inputMode="numeric" autoComplete="tel" pattern="[0-9]+" value={phone}
+            onChange={event => setPhone(customerPhoneDigits(event.target.value).slice(0, 40))} />
         </label>
         {!saving && <>
           <label className="block">{terminal ? 'Terminal' : 'Payment method'}

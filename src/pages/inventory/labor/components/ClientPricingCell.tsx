@@ -1,7 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { LaborItem } from '../../../../services/inventory/labor';
+import { laborMaterialSubtotal } from '../../../../services/inventory/labor/materialPricing';
 import { PricingProfile } from '../../../../services/inventory/labor/labor.types';
+
+import { buildClientPricingPreview, UNIT_LABELS } from './clientPricingPreview';
 
 interface ClientPricingCellProps {
     item: LaborItem;
@@ -15,44 +18,12 @@ const STRATEGY_CONFIG: Record<string, { label: string; color: string }> = {
     hourly_passthrough: { label: 'Hourly Passthrough', color: 'bg-green-100 text-green-800' },
 };
 
-const UNIT_LABELS: Record<string, string> = {
-    sqft: 'sq ft',
-    lnft: 'ln ft',
-    each: 'each',
-    hours: 'hr',
-};
-
 const fmt = (n: number) => `$${n.toFixed(2)}`;
-
-function buildPreview(profile: PricingProfile): string {
-    switch (profile.strategy) {
-        case 'flat':
-            return `${fmt(profile.baseRate)} flat charge`;
-        case 'tiered': {
-            const unit = profile.unit ? UNIT_LABELS[profile.unit] ?? profile.unit : 'units';
-            const included = profile.includedUnits ?? 0;
-            const overage = profile.overageRate ?? 0;
-            return included > 0
-                ? `${fmt(profile.baseRate)} for ≤${included} ${unit}, then +${fmt(overage)}/${unit}`
-                : `${fmt(profile.baseRate)} base, +${fmt(overage)}/${unit} overage`;
-        }
-        case 'measured': {
-            const unit = profile.unit ? UNIT_LABELS[profile.unit] ?? profile.unit : 'units';
-            const min = profile.minimumCharge;
-            return min
-                ? `${fmt(profile.baseRate)}/${unit} (min ${fmt(min)})`
-                : `${fmt(profile.baseRate)}/${unit}`;
-        }
-        case 'hourly_passthrough':
-            return `${fmt(profile.baseRate)}/hr passthrough`;
-        default:
-            return `${fmt(profile.baseRate)}`;
-    }
-}
 
 function PopoverContent({ item, profile }: { item: LaborItem; profile: PricingProfile | null }) {
     // Case 1: has pricing profiles
     if (profile && item.pricingProfiles && item.pricingProfiles.length > 0) {
+        const materials = laborMaterialSubtotal(item.materialEntries);
         return (
             <div className="space-y-3">
                 <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
@@ -79,7 +50,7 @@ function PopoverContent({ item, profile }: { item: LaborItem; profile: PricingPr
                                     </span>
                                 </div>
                             </div>
-                            <div className="text-sm text-gray-700">{buildPreview(p)}</div>
+                            <div className="text-sm text-gray-700">{buildClientPricingPreview(p, materials)}</div>
                             {p.strategy === 'tiered' && p.unit && (
                                 <div className="text-xs text-gray-400 mt-1">
                                     Unit: {UNIT_LABELS[p.unit] ?? p.unit}

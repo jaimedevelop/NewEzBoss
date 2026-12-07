@@ -13,6 +13,7 @@ interface DashboardHeaderProps {
     id?: string;
     estimateNumber: string;
     estimateState?: string;
+    pointOfSale?: boolean;
     invoiceNumber?: string | null;
     sourceEstimateId?: string | null;
     issuedInvoiceId?: string | null;
@@ -78,7 +79,9 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
   const handleDelete = () => {
     const confirmed = window.confirm(
-      'Are you sure you want to delete this estimate? This action cannot be undone.'
+      estimate.pointOfSale
+        ? 'Delete this point-of-sale transaction? Its linked documents will move to Recently Deleted and the generated finance entry will be hidden.'
+        : 'Are you sure you want to delete this estimate? This action cannot be undone.'
     );
     if (confirmed && onDelete) {
       onDelete();
@@ -174,7 +177,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         )}
         {secondaryInfo ?? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className="text-gray-600">{estimate.customerName}</p>
+            <p className="text-gray-600">{estimate.customerName}{estimate.pointOfSale && ' · Point of Sale'}</p>
             <span className="text-gray-400">•</span>
             <p className="text-lg font-semibold text-gray-900">
               ${formatDollarAmount((estimate.total ?? 0))}

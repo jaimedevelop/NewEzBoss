@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type EstimateTypeFilter = 'all' | 'draft' | 'estimate' | 'change-order' | 'invoice' | 'deleted';
+export type EstimateTypeFilter = 'all' | 'draft' | 'estimate' | 'change-order' | 'invoice' | 'point-of-sale' | 'deleted';
 
 interface EstimateTypeFilterProps {
   activeFilter: EstimateTypeFilter;
@@ -11,6 +11,7 @@ interface EstimateTypeFilterProps {
     estimate: number;
     changeOrder: number;
     invoice: number;
+    pointOfSale: number;
     deleted?: number;
   };
 }
@@ -26,6 +27,7 @@ export const EstimateTypeFilterBar: React.FC<EstimateTypeFilterProps> = ({
     { id: 'estimate' as EstimateTypeFilter, label: 'Estimates', count: counts?.estimate },
     { id: 'change-order' as EstimateTypeFilter, label: 'Change-Orders', count: counts?.changeOrder },
     { id: 'invoice' as EstimateTypeFilter, label: 'Invoices', count: counts?.invoice },
+    { id: 'point-of-sale' as EstimateTypeFilter, label: 'Point of Sale', count: counts?.pointOfSale },
     { id: 'deleted' as EstimateTypeFilter, label: 'Recently Deleted', count: counts?.deleted }
   ];
 

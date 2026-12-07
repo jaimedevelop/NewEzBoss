@@ -26,7 +26,7 @@ function Register({ storageKey }: { storageKey: string }) {
   const [checkout, setCheckout] = useState<CheckoutMode>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof completeSale>>>();
+  const [receipt, setReceipt] = useState(false);
   const inFlight = useRef(false);
   const { slots, settings, pending, transactions = [] } = saved;
   useEffect(() => {
@@ -77,7 +77,7 @@ function Register({ storageKey }: { storageKey: string }) {
   };
 
   const addItem = (item: SaleItem) => {
-    setReceipt(undefined);
+    setReceipt(false);
     setCart(current => {
       const match = current.find(row => row.id === item.id && row.title === item.title &&
         row.description === item.description && row.cents === item.cents && saleItemSource(row) === saleItemSource(item));
@@ -98,9 +98,9 @@ function Register({ storageKey }: { storageKey: string }) {
     setError('');
     try {
       const result = await completeSale(sale);
-      if (persist({ pending: undefined }, { requestId: sale.requestId, document: sale.document, invoiceId: result.id })) {
+      if (persist({ pending: undefined }, { requestId: sale.requestId, document: sale.document, ...result })) {
         setCart([]);
-        setReceipt(result);
+        setReceipt(true);
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to complete the sale.');
@@ -211,7 +211,7 @@ function Register({ storageKey }: { storageKey: string }) {
               onClick={() => setSettingsOpen(true)}><Settings size={20} /></button>
           </header>
           {pending ? <div className="space-y-3 px-2 py-4 sm:px-5">
-            <p className="font-semibold">{pending.payment ? 'Payment recording pending' : 'Invoice creation pending'}</p>
+            <p className="font-semibold">{pending.payment ? 'Payment recording pending' : 'Sale pending'}</p>
             {pending.payment && <p className="text-sm text-slate-600">The payment was already collected. Retry to finish recording it in EzBoss.</p>}
             <p className="text-xl font-bold tabular-nums">{money(Math.round(pending.document.total * 100))}</p>
             <button type="button" className={primary} disabled={busy || !canCheckout}
@@ -271,14 +271,12 @@ function Register({ storageKey }: { storageKey: string }) {
                 disabled={!canCheckout || !cart.length || totals.total <= 0}><Wallet size={18} className="hidden shrink-0 sm:block" /> Manual Payment</button>
               <button type="button" className="secondary flex min-h-10 items-center justify-center gap-2 max-sm:px-1 max-sm:py-1.5 max-sm:text-xs" onClick={() => setCheckout('save')}
                 disabled={!cart.length}><Save size={18} className="hidden shrink-0 sm:block" /> Save Transaction</button>
-              {!canCheckout && <p className="text-sm text-slate-600">Invoice access and editing permissions are required for checkout.</p>}
+              {!canCheckout && <p className="text-sm text-slate-600">Estimate access and editing permissions are required to record payments.</p>}
             </div>
           </>}
           {error && <p role="alert" className="mx-4 mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
           {receipt && <p role="status" className="mx-4 mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
-            Sale saved. <Link className="font-semibold underline" to={`/estimates/${receipt.id}`}>
-              Open {receipt.number || 'invoice'}
-            </Link>
+            Sale saved.
           </p>}
         </aside>
       </div>

@@ -44,3 +44,18 @@ test('multiple contractor rates require a choice independent of client pricing',
   assert.equal(assigned.contractorCost, 270);
   assert.equal(assigned.clientTotal, 250);
 });
+
+test('attached materials are charged once per client package across pricing strategies', () => {
+  const withMaterials = {
+    ...labor,
+    materialEntries: [
+      { id: 'pipe', name: 'Pipe', quantity: 2.5, pricePerUnit: 10 },
+      { id: 'fitting', name: 'Fitting', quantity: 3, pricePerUnit: 5 },
+    ],
+  };
+  const results = ['flat', 'tiered', 'hourly'].map(selectedClientProfileId => calculateCollectionLaborPricing(withMaterials, {
+    ...selection, selectedClientProfileId, estimatedHoursOverridden: true, estimatedHours: 5, workingDays: 2,
+  }));
+  assert.deepEqual(results.map(result => result.clientTotal), [340, 290, 415]);
+  assert.deepEqual(results.map(result => result.contractorCost), [600, 600, 600]);
+});

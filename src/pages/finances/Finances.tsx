@@ -18,6 +18,15 @@ const button = 'inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-
 const cellInput = 'h-7 w-full min-w-0 border-0 bg-transparent px-2 text-xs text-gray-500 placeholder:text-gray-300 outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 disabled:cursor-default disabled:opacity-75';
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900';
 
+function financeRecordLabel(row: LedgerRow) {
+  const { invoice, estimate, poNumber, completedFor, serviceAddress } = row.data;
+  if (invoice?.trim()) return `Invoice ${invoice.trim()}`;
+  if (estimate?.trim()) return `Estimate ${estimate.trim()}`;
+  if (poNumber?.trim()) return `P.O. ${poNumber.trim()}`;
+  const description = completedFor?.trim() || serviceAddress?.trim();
+  return description ? `Finance record for ${description}` : 'Finance record';
+}
+
 export default function Finances() {
   const { currentUser, canPerform, membershipId } = useAuthContext();
   const [rows, setRows] = useState<LedgerRow[]>([]);
@@ -36,12 +45,13 @@ export default function Finances() {
   const [sheetIndex, setSheetIndex] = useState(0);
   const [mapping, setMapping] = useState<Record<Field, string>>(matchColumns([]));
   const pendingImport = useRef<{ signature: string; records: { id: string; data: RowData }[] } | null>(null);
+  const [deleteFeedback, setDeleteFeedback] = useState<{ message: string; failed: boolean } | null>(null);
   const [deleteRow, setDeleteRow] = useState<LedgerRow | null>(null);
 
   useEffect(() => {
     let active = true;
     setRows([]); setLoading(true); setLoadFailed(false); setError('');
-    setSheets([]); setDeleteRow(null);
+    setSheets([]); setDeleteRow(null); setDeleteFeedback(null);
     if (!currentUser?.uid) { setLoading(false); return; }
     request<LedgerRow[]>('/finance-records').then(data => { if (active) setRows(data); })
       .catch(err => { if (active) { setError(err.message); setLoadFailed(true); } })
@@ -63,6 +73,24 @@ export default function Finances() {
     try { await action(); } catch (err) { setError(err instanceof Error ? err.message : 'Unable to save records.'); }
     finally { setBusy(false); }
   }
+  function removeRow(row: LedgerRow) {
+    setDeleteFeedback(null);
+    void run(async () => {
+      const label = financeRecordLabel(row);
+      try {
+        if (row.version !== 0) await request(`/finance-records/${row.id}`, { method: 'DELETE' });
+        setRows(previous => previous.filter(item => item.id !== row.id));
+        autosave.forget(row.id);
+        setDeleteFeedback({ message: `${label} was deleted successfully.`, failed: false });
+      } catch (err) {
+        const reason = err instanceof Error ? ` ${err.message}` : '';
+        setDeleteFeedback({ message: `${label} could not be deleted.${reason}`, failed: true });
+      } finally {
+        setDeleteRow(null);
+      }
+    });
+  }
+
   const sheet = sheets[sheetIndex];
   const preview = sheet ? mapRows(sheet, mapping) : [];
   const mapped = Object.values(mapping).filter(Boolean);
@@ -156,7 +184,7 @@ export default function Finances() {
             </td>{key === 'payment' && <td className="border-b border-r border-gray-100 p-0"><PaymentStatus paid={row.paymentSummary?.paid ?? paymentAmount(row.data.payment) ?? 0} total={row.paymentSummary?.total ?? paymentAmount(row.data.invoiceValue)} /></td>}</Fragment>;
           })}
           <td className="border-b border-gray-100 px-2 py-0"><div className="flex h-7 items-center justify-center gap-2"><button className="rounded p-1 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40" aria-label="Delete row" title={autosave.drafts[row.id] ? 'Save pending changes before deleting' : 'Delete row'} disabled={busy || !!autosave.drafts[row.id] || !canPerform('delete:finances')} onClick={() => {
-            if (row.version === 0) setRows(previous => previous.filter(item => item.id !== row.id));
+            if (row.version === 0) removeRow(row);
             else setDeleteRow(row);
           }}><Trash2 size={14} /></button></div></td>
         </tr>)}</tbody>
@@ -164,10 +192,14 @@ export default function Finances() {
       {!visible.length && <div className="p-8 text-center text-sm text-gray-500">{loading ? 'Loading records…' : rows.length ? 'No matching records.' : 'No finance records yet. Import your spreadsheet or add your first row.'}</div>}
     </div>
     </div>
+    {deleteFeedback && <div className={`fixed inset-x-4 top-20 z-[100] ml-auto flex max-w-md items-start gap-3 rounded-lg border px-4 py-3 text-sm shadow-lg sm:left-auto sm:w-full ${deleteFeedback.failed ? 'border-red-300 bg-red-100 text-red-900' : 'border-green-300 bg-green-100 text-green-900'}`}>
+      <div className="max-h-[50vh] flex-1 overflow-auto break-words" role={deleteFeedback.failed ? 'alert' : 'status'}>{deleteFeedback.message}</div>
+      <button type="button" aria-label="Dismiss deletion message" className="shrink-0 rounded focus-visible:outline focus-visible:outline-2" onClick={() => setDeleteFeedback(null)}><X size={18} /></button>
+    </div>}
     {(sheet || deleteRow) && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><section role="dialog" aria-modal="true" aria-labelledby="finance-dialog-title" className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
       <div className="mb-5 flex items-center justify-between"><h2 id="finance-dialog-title" className="text-lg font-semibold">{deleteRow ? 'Delete finance record?' : 'Match import columns'}</h2><button aria-label="Close dialog" disabled={busy} onClick={() => { setSheets([]); setDeleteRow(null); }}><X size={20} /></button></div>
       {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
-      {deleteRow && <><p className="text-sm text-gray-600">This will permanently remove this row from your finances table.</p><div className="mt-6 flex justify-end gap-3"><button className={button} disabled={busy} onClick={() => setDeleteRow(null)}>Cancel</button><button className={`${button} bg-red-600 text-white`} disabled={busy || !canPerform('delete:finances')} onClick={() => void run(async () => { await request(`/finance-records/${deleteRow.id}`, { method: 'DELETE' }); setRows(previous => previous.filter(row => row.id !== deleteRow.id)); autosave.forget(deleteRow.id); setDeleteRow(null); setNotice('Row deleted.'); })}>Delete row</button></div></>}
+      {deleteRow && <><p className="text-sm text-gray-600">{financeRecordLabel(deleteRow)} will be permanently removed from your finances table.</p><div className="mt-6 flex justify-end gap-3"><button className={button} disabled={busy} onClick={() => setDeleteRow(null)}>Cancel</button><button className={`${button} bg-red-600 text-white`} disabled={busy || !canPerform('delete:finances')} onClick={() => removeRow(deleteRow)}>Delete row</button></div></>}
       {sheet && <>
         <p className="mb-4 text-sm text-gray-600">Choose which source column fills each table column. Unmatched columns can be skipped. Imports append rows to your existing records.</p>
         <label className="mb-5 block text-sm font-medium">Worksheet<select className={`${input} mt-1`} value={sheetIndex} disabled={busy} onChange={event => { const index = Number(event.target.value); setSheetIndex(index); setMapping(matchColumns(sheets[index].headers)); }}>{sheets.map((item, index) => <option key={index} value={index}>{item.name} ({item.rows.length} rows)</option>)}</select></label>
