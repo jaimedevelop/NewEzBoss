@@ -1,5 +1,5 @@
 import { laborMaterialSubtotal } from '../../services/inventory/labor/materialPricing';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import ModalPortal from '../../mainComponents/ui/ModalPortal';
@@ -12,6 +12,7 @@ import { clientPrice, money, saleItemSource, toCents } from './register';
 import type { Charge, CheckoutMode, RegisterSettings, SaleItem, SaleItemSource } from './register';
 
 import { customerEmailPattern, customerPhoneDigits } from '../../utils/customerContact';
+import { formatPhoneNumber } from '../../utils/phoneNumber';
 
 export const primary = 'primary bg-gradient-to-r from-orange-700 to-orange-600 hover:from-orange-800 hover:to-orange-700';
 export const input = 'mt-1 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-200';
@@ -397,6 +398,8 @@ export function CheckoutEditor({ mode, total, error, onClose, onSubmit }: {
 }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [emailInvalid, setEmailInvalid] = useState(false);
+  const emailErrorId = useId();
   const [phone, setPhone] = useState('');
   const [method, setMethod] = useState(mode === 'terminal' ? 'Square' : 'Cash');
   const [notes, setNotes] = useState('');
@@ -408,7 +411,7 @@ export function CheckoutEditor({ mode, total, error, onClose, onSubmit }: {
     <Dialog title={heading} onClose={onClose}>
       <form className="space-y-4 text-sm font-medium" onSubmit={event => {
         event.preventDefault();
-        if (saving || received) onSubmit(name.trim() || 'Walk-in customer', email.trim(), phone.trim(), method, notes.trim());
+        if (saving || received) onSubmit(name.trim() || 'Walk-in customer', email.trim(), customerPhoneDigits(phone), method, notes.trim());
       }}>
         <div className="flex justify-between rounded-xl bg-orange-50 p-4 text-lg font-bold text-orange-900">
           <span>Order total</span><span>{money(total)}</span>
@@ -418,11 +421,25 @@ export function CheckoutEditor({ mode, total, error, onClose, onSubmit }: {
         </label>
         <label className="block">Customer email (optional)
           <input className={input} type="email" autoComplete="email" pattern={customerEmailPattern}
-            title="Enter an email address such as name@example.com" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
+            maxLength={254} value={email} aria-invalid={emailInvalid || undefined}
+            aria-describedby={emailInvalid ? emailErrorId : undefined}
+            onBlur={event => setEmailInvalid(!event.currentTarget.validity.valid)}
+            onInvalid={event => {
+              event.preventDefault();
+              setEmailInvalid(true);
+              event.currentTarget.focus();
+            }}
+            onChange={event => {
+              setEmail(event.target.value);
+              if (emailInvalid) setEmailInvalid(!event.target.validity.valid);
+            }} />
         </label>
+        {emailInvalid && <p id={emailErrorId} role="alert" className="text-red-800">Enter a valid email address.</p>}
         <label className="block">Customer phone (optional)
-          <input className={input} type="tel" inputMode="numeric" autoComplete="tel" pattern="[0-9]+" value={phone}
-            onChange={event => setPhone(customerPhoneDigits(event.target.value).slice(0, 40))} />
+          <input className={input} type="tel" inputMode="numeric" autoComplete="tel" pattern={saving ? undefined : '[0-9]+'} value={phone}
+            onChange={event => setPhone(saving
+              ? formatPhoneNumber(event.target.value)
+              : customerPhoneDigits(event.target.value).slice(0, 40))} />
         </label>
         {!saving && <>
           <label className="block">{terminal ? 'Terminal' : 'Payment method'}

@@ -10,6 +10,7 @@ import { dateInput } from './dateTime';
 import { nextFinanceSort, sortFinanceRows, type FinanceSort } from './financeSort';
 import { useFinanceAutosave } from './useFinanceAutosave';
 import VariableHeader from '../../mainComponents/ui/VariableHeader';
+import ModalPortal from '../../mainComponents/ui/ModalPortal';
 import { clientsApiRequest as request } from '../../services/clients/clientsApi';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { columns, emptyData, matchColumns, mapRows, readImport, type Field, type ImportSheet, type LedgerRow, type RowData } from './ledger';
@@ -196,7 +197,7 @@ export default function Finances() {
       <div className="max-h-[50vh] flex-1 overflow-auto break-words" role={deleteFeedback.failed ? 'alert' : 'status'}>{deleteFeedback.message}</div>
       <button type="button" aria-label="Dismiss deletion message" className="shrink-0 rounded focus-visible:outline focus-visible:outline-2" onClick={() => setDeleteFeedback(null)}><X size={18} /></button>
     </div>}
-    {(sheet || deleteRow) && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><section role="dialog" aria-modal="true" aria-labelledby="finance-dialog-title" className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+    {(sheet || deleteRow) && <ModalPortal><div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"><section role="dialog" aria-modal="true" aria-labelledby="finance-dialog-title" className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
       <div className="mb-5 flex items-center justify-between"><h2 id="finance-dialog-title" className="text-lg font-semibold">{deleteRow ? 'Delete finance record?' : 'Match import columns'}</h2><button aria-label="Close dialog" disabled={busy} onClick={() => { setSheets([]); setDeleteRow(null); }}><X size={20} /></button></div>
       {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
       {deleteRow && <><p className="text-sm text-gray-600">{financeRecordLabel(deleteRow)} will be permanently removed from your finances table.</p><div className="mt-6 flex justify-end gap-3"><button className={button} disabled={busy} onClick={() => setDeleteRow(null)}>Cancel</button><button className={`${button} bg-red-600 text-white`} disabled={busy || !canPerform('delete:finances')} onClick={() => removeRow(deleteRow)}>Delete row</button></div></>}
@@ -217,6 +218,6 @@ export default function Finances() {
           setRows(saved); pendingImport.current = null; setSheets([]); setNotice(`Imported ${preview.length} rows.`);
         })}>{busy ? 'Importing…' : `Import ${preview.length} rows`}</button></div>
       </>}
-    </section></div>}
+    </section></div></ModalPortal>}
   </div>;
 }

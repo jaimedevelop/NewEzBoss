@@ -9,6 +9,9 @@ import type { CartLine, CheckoutMode, PendingSale, SavedRegister, SaleItem, Tran
 import type { PaymentRecord } from '../../services/estimates/estimates.types';
 import './pointOfSale.css';
 
+const saleTile = 'flex min-h-24 min-w-0 flex-col rounded-2xl border-2 border-transparent bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-lg transition-shadow enabled:hover:border-orange-500 enabled:hover:from-orange-600 enabled:hover:to-orange-700 enabled:hover:shadow-2xl focus-visible:outline-orange-700 disabled:opacity-60 sm:min-h-32 md:bg-gradient-to-br';
+const saleTileIconButton = 'inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-white enabled:hover:bg-white/20 focus-visible:outline-white disabled:opacity-60 max-sm:size-7';
+
 export default function PointOfSale() {
   const { currentUser, membershipId } = useAuthContext();
   const key = registerKey(currentUser?.uid, membershipId);
@@ -181,25 +184,25 @@ function Register({ storageKey }: { storageKey: string }) {
           {Array.from({ length: slotCount }, (_, index) => {
             const item = slots[index];
             return item ? (
-              <div key={index} className="relative min-w-0 rounded-2xl border border-orange-200 bg-white shadow-sm">
+              <div key={index} className="relative flex min-w-0">
                 <div className="absolute right-0 top-0 z-10 flex sm:right-1.5 sm:top-1.5">
-                  <button className={`${iconButton} max-sm:size-7`} type="button" disabled={orderLocked} aria-label={`Edit ${item.title}`}
+                  <button className={saleTileIconButton} type="button" disabled={orderLocked} aria-label={`Edit ${item.title}`}
                     onClick={() => setSlot(index)}><Pencil size={14} /></button>
-                  <button className={`${iconButton} max-sm:size-7`} type="button" disabled={orderLocked} aria-label={`Remove ${item.title} from register`}
+                  <button className={saleTileIconButton} type="button" disabled={orderLocked} aria-label={`Remove ${item.title} from register`}
                     onClick={() => saveSlot(index, null)}><X size={16} /></button>
                 </div>
                 <button type="button" disabled={orderLocked} onClick={() => addItem(item)}
-                  className="flex min-h-24 w-full flex-col items-start justify-end rounded-2xl bg-gradient-to-br from-white to-orange-50 px-1.5 pb-3 pt-8 sm:min-h-32 sm:pb-4 sm:pt-12 text-left hover:to-orange-100 focus-visible:outline-orange-600 disabled:opacity-60 sm:px-4">
+                  className={`${saleTile} w-full items-start justify-end px-1.5 pb-3 pt-8 text-left sm:px-4 sm:pb-4 sm:pt-12`}>
                   <span className="w-full break-words text-sm font-bold sm:text-lg">{item.title}</span>
-                  <span className="mt-1 max-w-full break-words text-xs font-semibold tabular-nums text-orange-800 sm:text-base">{money(item.cents)}</span>
+                  <span className="mt-1 max-w-full break-words text-xs font-semibold tabular-nums sm:text-base">{money(item.cents)}</span>
                 </button>
               </div>
             ) : (
               <button key={index} type="button" disabled={orderLocked} aria-label={`Add Item to slot ${index + 1}`}
                 onClick={() => setSlot(index)}
-                className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-orange-300 bg-white text-orange-700 transition hover:border-orange-500 hover:bg-orange-50 focus-visible:outline-orange-600 disabled:opacity-60 sm:min-h-32">
+                className={`${saleTile} items-center justify-center gap-1`}>
                 <span className="text-xs font-semibold sm:text-sm">Add Item</span>
-                <span aria-hidden="true" className="rounded-full bg-orange-50 p-2"><Plus size={22} /></span>
+                <span aria-hidden="true" className="rounded-full bg-white/20 p-2"><Plus size={22} /></span>
               </button>
             );
           })}
