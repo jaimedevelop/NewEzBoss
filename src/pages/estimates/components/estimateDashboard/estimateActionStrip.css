@@ -97,6 +97,12 @@
 .estimate-action-strip button[data-hovered] {
   background: color-mix(in srgb, var(--action-fill), #000 7%);
 }
+.estimate-action-strip button.estimate-delete[data-hovered]:enabled {
+  @apply border-transparent bg-gradient-to-r from-red-600 to-red-700 text-white;
+}
+.estimate-action-strip button.estimate-delete[data-hovered]:enabled .estimate-action-label {
+  background: transparent;
+}
 @media (pointer: coarse) {
   .estimate-action-strip button { --action-padding: 11px; }
 }
@@ -112,6 +118,9 @@
   }
   .estimate-action-strip[data-ready] .estimate-action-label {
     transition: inline-size var(--expand-duration) ease, opacity var(--expand-duration) ease;
+  }
+  .estimate-action-strip[data-ready][data-hover-restoring]:not([data-active]) .estimate-default .estimate-action-label {
+    transition-delay: calc(var(--expand-duration) + var(--slide-duration));
   }
 }
 .estimate-action-strip button:disabled { cursor: not-allowed; opacity: 0.6; }

@@ -44,7 +44,7 @@ export default function ProjectInventory({ projectId, archived, revision, orderI
     onOrderAdded: (id: string) => void;
     onSaved: () => void;
     catalog: boolean;
-    onToggleCatalog: () => void;
+    onToggleCatalog?: () => void;
 }) {
     const path = `/projects/${encodeURIComponent(projectId)}/inventory`;
     const [search, setSearch] = useState('');
@@ -128,7 +128,7 @@ export default function ProjectInventory({ projectId, archived, revision, orderI
                     </>}
                 </div>
             </div>
-            {(catalog || (!archived && result?.canOrder)) && <button className="text-sm font-medium text-orange-700 underline"
+            {onToggleCatalog && (catalog || (!archived && result?.canOrder)) && <button className="text-sm font-medium text-orange-700 underline"
                 onClick={() => { setPage(1); setSearch(''); onToggleCatalog(); }}>
                 {catalog ? 'Show project inventory' : 'Browse inventory for purchasing'}
             </button>}
@@ -226,8 +226,11 @@ function InventoryRow({ item, path, canAssign, canOrder, adding, onAdd, onSaved 
             </td>
             <td className="px-2 py-1 text-center">
                 {canOrder && <button type="button" disabled={adding} onClick={onAdd}
-                    className="inline-flex min-h-9 min-w-9 items-center justify-center rounded text-orange-700 hover:bg-orange-50 disabled:opacity-50"
-                    aria-label={`Add ${item.name} to purchase order`} title="Add to purchase order"><Truck size={18} aria-hidden="true" /></button>}
+                    className="inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-orange-300 px-3 py-1.5 text-sm font-medium text-orange-700 hover:bg-orange-50 focus-visible:ring-2 focus-visible:ring-orange-500 disabled:opacity-50"
+                    aria-label={`Add to Purchase Order for ${item.name}`}>
+                    <Truck size={18} aria-hidden="true" />
+                    Add to Purchase Order
+                </button>}
             </td>
         </tr>
         {editing && <tr><td colSpan={5} className="px-3 pb-3">

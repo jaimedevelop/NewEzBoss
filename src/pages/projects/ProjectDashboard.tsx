@@ -30,6 +30,7 @@ const ProjectDashboard: React.FC = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const [showOrderCatalog, setShowOrderCatalog] = useState(false);
+    const [shippingCatalog, setShippingCatalog] = useState<{ draftId?: string }>();
     const { canPerform } = useAuthContext();
     const goToList = () => navigate('/projects', { state: { projectList: location.state?.projectList } });
     const [error, setError] = useState<string | null>(null);
@@ -43,12 +44,17 @@ const ProjectDashboard: React.FC = () => {
     const activeTab = projectTab(query.get('tab'));
     const documentTab = query.get('documents');
     const estimatesSubTab = documentTab === 'change-orders' || documentTab === 'invoices' ? documentTab : 'all';
-    const setActiveTab = (tab: TabType) => setQuery(tab === 'overview' ? {} : { tab }, { state: location.state });
+    const setActiveTab = (tab: TabType) => {
+        setShippingCatalog(undefined);
+        setQuery(tab === 'overview' ? {} : { tab }, { state: location.state });
+    };
     const setEstimatesSubTab = (documents: EstimatesSubTab) => setQuery({ tab: 'estimates', documents }, { state: location.state });
+    const refreshInventory = () => setInventoryRevision(value => value + 1);
     const openProjectDraft = (id: string) => {
         setInventoryRevision(value => value + 1);
-        setQuery({ tab: 'inventory', orderId: id, draft: 'true' }, { state: location.state, replace: true });
-        if (!window.matchMedia('(min-width: 1024px)').matches) {
+        setQuery({ tab: activeTab === 'shipments' ? 'shipments' : 'inventory', orderId: id, draft: 'true' }, { state: location.state, replace: true });
+        if (activeTab === 'shipments') setShippingCatalog(current => current && { draftId: id });
+        if (activeTab === 'inventory' && !window.matchMedia('(min-width: 1024px)').matches) {
             document.getElementById('project-purchasing')?.scrollIntoView({ block: 'start' });
         }
     };
@@ -356,13 +362,29 @@ const ProjectDashboard: React.FC = () => {
                             onSaved={() => setInventoryRevision(value => value + 1)} />
                         <div className="min-w-0 border-t pt-6 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                             <ProjectPurchases key={query.get('orderId') ?? 'all'} projectId={project.id}
-                                orderId={query.get('orderId')} revision={inventoryRevision} />
+                                orderId={query.get('orderId')} revision={inventoryRevision}
+                                canEdit={!project.archivedAt && canPerform('write:purchasing')}
+                                onChanged={refreshInventory} onOrderAdded={openProjectDraft} />
                         </div>
                     </div>
                 )}
-                {activeTab === 'shipments' && <ProjectPurchases key={`shipping:${project.id}:${query.get('orderId') ?? 'all'}`}
-                    projectId={project.id} orderId={query.get('orderId')} shipping
-                    canEdit={!project.archivedAt && canPerform('write:purchasing')} />}
+                {activeTab === 'shipments' && <div className="space-y-6">
+                    <ProjectPurchases key={`shipping:${project.id}:${query.get('orderId') ?? 'all'}`}
+                        projectId={project.id} orderId={query.get('orderId')} shipping
+                        revision={inventoryRevision} canEdit={!project.archivedAt && canPerform('write:purchasing')}
+                        onChanged={refreshInventory} onOrderAdded={openProjectDraft}
+                        onBrowse={shippingCatalog ? undefined : draftId => setShippingCatalog({ draftId })} />
+                    {shippingCatalog && !project.archivedAt && canPerform('write:purchasing') && (
+                        <div className="space-y-2 rounded-lg border p-4">
+                            <button type="button" className="text-sm text-orange-700 underline" onClick={() => setShippingCatalog(undefined)}>
+                                Close inventory catalog
+                            </button>
+                            <ProjectInventory projectId={project.id} archived={false} catalog
+                                revision={inventoryRevision} orderId={shippingCatalog.draftId}
+                                onOrderAdded={openProjectDraft} onSaved={refreshInventory} />
+                        </div>
+                    )}
+                </div>}
 
                 {activeTab === 'team' && <ProjectTeam key={project.id} projectId={project.id}
                     canAdd={canPerform('write:projects') && !project.archivedAt} onAdded={() => {

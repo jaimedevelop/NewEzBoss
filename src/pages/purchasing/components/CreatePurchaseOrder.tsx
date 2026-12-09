@@ -19,7 +19,7 @@ import {
   List
 } from 'lucide-react';
 
-import { getProcurementPreview, type ProcurementPreview } from '../../../services/purchasing/purchasing.inventory';
+import { getProcurementPreview, getProjectProductShortages, type ProcurementPreview } from '../../../services/purchasing/purchasing.inventory';
 import { generateForEstimate } from '../../../services/purchasing/purchasing.mutations';
 import { createPurchaseOrder, updatePurchaseOrder } from '../../../services/purchasing/purchasing.mutations';
 import { getAllEstimates, type LineItem } from '../../../services/estimates';
@@ -34,9 +34,10 @@ interface CreatePurchaseOrderProps {
   onBack: () => void;
   onSuccess: () => void;
   editPO?: PurchaseOrderWithId;
+  projectId?: string;
 }
 
-const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuccess, editPO }) => {
+const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuccess, editPO, projectId = editPO?.linkedProjectId ?? undefined }) => {
   const [loading, setLoading] = useState(false);
   const { canPerform, accountKind } = useAuthContext();
   const [estimates, setEstimates] = useState<{id: string; estimateNumber: string; customerName?: string}[]>([]);
@@ -46,6 +47,8 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
   const [activeTab, setActiveTab] = useState<'items' | 'shopping'>('items');
   const [preview, setPreview] = useState<ProcurementPreview | null>(null);
   const [previewError, setPreviewError] = useState('');
+  const [addingMissing, setAddingMissing] = useState(false);
+  const [missingFeedback, setMissingFeedback] = useState<{ error: boolean; message: string }>();
 
   // Form State
   const [selectedEstimateId, setSelectedEstimateId] = useState<string>(editPO?.estimateId || '');
@@ -73,9 +76,9 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
 
   useEffect(() => {
     let active = true; setPreview(null); setPreviewError('');
-    if (selectedEstimateId) getProcurementPreview(selectedEstimateId).then(value => { if (active) setPreview(value); }).catch(error => { if (active) setPreviewError(error.message); });
+    if (selectedEstimateId && !editPO) getProcurementPreview(selectedEstimateId).then(value => { if (active) setPreview(value); }).catch(error => { if (active) setPreviewError(error.message); });
     return () => { active = false; };
-  }, [selectedEstimateId]);
+  }, [selectedEstimateId, editPO]);
 
   const selectedEstimate = useMemo(() =>
     estimates.find(e => e.id === selectedEstimateId),
@@ -201,8 +204,33 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
     setItems(prev => prev.filter(item => item.id !== itemId));
   };
 
+  const addMissing = async () => {
+    setAddingMissing(true);
+    setMissingFeedback(undefined);
+    try {
+      const id = editPO?.id;
+      const requirements = projectId && id
+        ? await getProjectProductShortages(projectId, id)
+        : (await getProcurementPreview(selectedEstimateId, id)).orderRequirements.map(line => ({
+          productId: line.productId, name: line.name, quantity: line.orderQuantity, unitPrice: line.unitCost,
+        }));
+      const missing: PurchaseOrderItem[] = requirements.map(line => ({
+        id: crypto.randomUUID(), productId: String(line.productId), type: 'product', productName: line.name,
+        quantityNeeded: line.quantity, quantityOrdered: line.quantity, unitPrice: line.unitPrice,
+        totalCost: line.quantity * line.unitPrice, quantityReceived: 0, isReceived: false,
+      }));
+      setItems(current => mergeReplenishmentItems(current, missing));
+      setMissingFeedback({ error: false, message: missing.length ? 'Shortages checked against selected items.' : 'No missing products to add.' });
+    } catch (error) {
+      setMissingFeedback({ error: true, message: error instanceof Error ? error.message : 'Missing items could not be loaded.' });
+    } finally {
+      setAddingMissing(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (addingMissing || loading) return;
     if (items.length === 0) {
       alert('Please add at least one item to the purchase order.');
       return;
@@ -294,9 +322,9 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <select
-                    disabled={!!editPO || !canPerform("read:estimates")}
+                    disabled={!!editPO || addingMissing || !canPerform("read:estimates")}
                     value={selectedEstimateId}
-                    onChange={(e) => setSelectedEstimateId(e.target.value)}
+                    onChange={(e) => { setSelectedEstimateId(e.target.value); setMissingFeedback(undefined); }}
                     className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 appearance-none bg-white"
                   >
                     <option value="">No Estimate linked</option>
@@ -310,7 +338,7 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
               </div>
 
               {selectedEstimateId && !editPO && <div className="space-y-2 rounded border p-3 text-sm">
-                <p>Manual orders use the items you add. Generate estimate shortages to order only uncovered demand.</p>
+                <p>Review the estimate shortages before adding them to this draft.</p>
                 {previewError && <p role="alert">{previewError}</p>}
                 {!preview && !previewError && <p>Loading shortage preview…</p>}
                 {preview && <>
@@ -323,6 +351,14 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
                     if (result.success) onSuccess(); else setPreviewError(result.error?.message ?? String(result.error));
                   }} capability="write:purchasing" requires={["write:inventory", "manage:work-orders", "write:work-orders"]}>Generate approved estimate shortages / retry</BusinessActionButton>
                 </>}
+              </div>}
+
+              {(selectedEstimateId || projectId) && <div className="space-y-2">
+                <BusinessActionButton type="button" className="rounded-lg border px-3 py-2 text-sm"
+                  disabled={addingMissing || loading} capability="write:purchasing"
+                  requires={projectId ? ["read:projects", "read:inventory", "read:estimates"] : ["read:inventory", "read:estimates"]}
+                  onClick={addMissing}>Add all missing items to purchase order</BusinessActionButton>
+                {missingFeedback && <p className="text-sm" role={missingFeedback.error ? 'alert' : 'status'}>{missingFeedback.message}</p>}
               </div>}
 
               {/* Order Date */}

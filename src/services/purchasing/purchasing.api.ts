@@ -33,3 +33,14 @@ export function retryKey(scope: string, payload: unknown) {
   return { value, clear: () => sessionStorage.removeItem(key) };
 }
 export const changed = () => window.dispatchEvent(new Event('purchasing-changed'));
+
+export async function addMissingPurchaseItems(projectId?: string | null, orderId?: string) {
+  const path = projectId
+    ? `/projects/${encodeURIComponent(projectId)}/inventory/missing-items`
+    : `/purchase-orders/${encodeURIComponent(orderId!)}/missing-estimate-items`;
+  const result = await purchasingRequest<{ id: string | null; addedItemCount: number }>(path, {
+    method: 'POST', body: JSON.stringify({ orderId }),
+  });
+  if (result.addedItemCount) changed();
+  return result;
+}

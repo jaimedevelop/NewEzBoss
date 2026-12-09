@@ -15,7 +15,7 @@ export const recordHeaderActionClass =
   'inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const recordHeaderDeleteClass =
-  'inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition-colors [@media(hover:hover)]:enabled:hover:border-transparent [@media(hover:hover)]:enabled:hover:bg-gradient-to-r [@media(hover:hover)]:enabled:hover:from-red-600 [@media(hover:hover)]:enabled:hover:to-red-700 [@media(hover:hover)]:enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-60';
 
 export function RecordDetailHeader({ title, icon: Icon, backTitle, onBack, children, actions, actionsAtTitle }: RecordDetailHeaderProps) {
   return (

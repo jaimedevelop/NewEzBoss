@@ -23,6 +23,7 @@ export function attachEstimateActionMotion(actions: HTMLDivElement) {
   function render() {
     const next = pointedButton ?? focusedButton ?? tappedButton;
     if (next === activeButton) return;
+    if (next) actions.removeAttribute('data-hover-restoring');
     activeButton?.removeAttribute('data-active');
     next?.setAttribute('data-active', '');
     actions.toggleAttribute('data-active', Boolean(next));
@@ -118,6 +119,7 @@ export function attachEstimateActionMotion(actions: HTMLDivElement) {
 
   function restoreHover() {
     if (!pointedButton) return;
+    actions.setAttribute('data-hover-restoring', '');
     clearPin();
     pointedButton = undefined;
     render();
@@ -224,6 +226,7 @@ export function attachEstimateActionMotion(actions: HTMLDivElement) {
     clearTimeout(hoverTimer);
     clearPin();
     actions.removeAttribute('data-ready');
+    actions.removeAttribute('data-hover-restoring');
     actions.removeAttribute('data-active');
     for (const button of buttons) {
       button.removeAttribute('data-active');

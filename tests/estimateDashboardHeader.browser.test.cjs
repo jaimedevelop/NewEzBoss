@@ -91,6 +91,25 @@ test('estimate dashboard keeps action targets stable and preserves callbacks on 
     await moveTo(desktop, deleteAction);
     await desktop.waitForFunction(() => document.querySelector('.estimate-action-strip').hasAttribute('data-ripple-layout'));
     await desktop.waitForTimeout(330);
+    const invoice = group.getByRole('button', { name: 'Create Invoice' });
+    await desktop.mouse.move(2, 2);
+    const firstVisible = await invoice.evaluate(button => new Promise(resolve => {
+      const label = button.querySelector('.estimate-action-label');
+      function sample() {
+        if (Number(getComputedStyle(label).opacity) > 0) {
+          const { left, right } = button.getBoundingClientRect();
+          resolve({ left, right, labelRight: label.getBoundingClientRect().right });
+        } else {
+          requestAnimationFrame(sample);
+        }
+      }
+      sample();
+    }));
+    assert.ok(Math.abs(firstVisible.left - positions[4].left) < 0.5);
+    assert.ok(firstVisible.labelRight <= firstVisible.right + 0.5);
+    await moveTo(desktop, deleteAction);
+    await desktop.waitForFunction(() => document.querySelector('.estimate-action-strip').hasAttribute('data-ripple-layout'));
+    await desktop.waitForTimeout(330);
     const edit = group.getByRole('button', { name: 'Edit Tax Rate' });
     const editPosition = await moveTo(desktop, edit);
     assert.deepEqual(await openLabels(desktop), ['Delete']);

@@ -1,3 +1,4 @@
+import { addMissingPurchaseItems } from '../../../services/purchasing/purchasing.api';
 import BusinessActionButton from '../../../mainComponents/ui/BusinessActionButton';
 // src/pages/purchasing/components/PurchaseOrderModal.tsx
 
@@ -17,6 +18,10 @@ interface PurchaseOrderModalProps {
   onClose: () => void;
   onEdit: (po: PurchaseOrderWithId) => void;
   purchaseOrder: PurchaseOrderWithId;
+  projectId?: string;
+  readOnly?: boolean;
+  onChanged?: () => void;
+  onDelete?: (poId: string) => Promise<void>;
 }
 
 const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
@@ -24,19 +29,44 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   onClose,
   onEdit,
   purchaseOrder: initialPO,
+  projectId,
+  readOnly = false,
+  onChanged,
+  onDelete,
 }) => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'items' | 'details' | 'shopping'>('items');
   const [showReceiveModal, setShowReceiveModal] = useState(false);
   const [purchaseOrder, setPurchaseOrder] = useState(initialPO);
 
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ error: boolean; message: string }>();
+  const linkedProjectId = projectId ?? purchaseOrder.linkedProjectId;
+
   if (!isOpen) return null;
+
+  const addMissing = async () => {
+    setBusy(true);
+    setFeedback(undefined);
+    try {
+      const result = await addMissingPurchaseItems(linkedProjectId, purchaseOrder.id);
+      if (result.addedItemCount) await refreshPOData();
+      setFeedback({ error: false, message: result.addedItemCount
+        ? 'Missing items added to purchase order.' : 'No missing products to add.' });
+    } catch (error) {
+      setFeedback({ error: true, message: error instanceof Error ? error.message : 'Missing items could not be added.' });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleMarkAsOrdered = async () => {
     if (confirm('Mark this purchase order as ordered?')) {
       const result = await updatePOStatus(purchaseOrder.id!, 'ordered');
       if (result.success) {
-        setPurchaseOrder({ ...purchaseOrder, status: 'ordered' });
+        await refreshPOData();
+      } else {
+        setFeedback({ error: true, message: result.error?.message ?? 'The order could not be submitted.' });
       }
     }
   };
@@ -46,7 +76,9 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
     if (reason !== null) {
       const result = await cancelPurchaseOrder(purchaseOrder.id!, reason || undefined);
       if (result.success) {
-        setPurchaseOrder({ ...purchaseOrder, status: 'cancelled', cancellationReason: reason });
+        await refreshPOData();
+      } else {
+        setFeedback({ error: true, message: result.error?.message ?? 'The order could not be cancelled.' });
       }
     }
   };
@@ -60,6 +92,7 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       const result = await getPurchaseOrderById(purchaseOrder.id);
       if (result.success && result.data) {
         setPurchaseOrder(result.data);
+        onChanged?.();
       }
     }
   };
@@ -124,6 +157,7 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
 
           {/* Content */}
           <div className="flex-1 overflow-y-auto p-6">
+            {feedback && <p className="mb-3 text-sm" role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
             {activeTab === 'items' && (
               <PurchaseOrderItemsTable items={purchaseOrder.items} />
             )}
@@ -196,18 +230,36 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
           </div>
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200 bg-gray-50">
-            <BusinessActionButton
-              disabled={purchaseOrder.status !== 'pending'}
+          <div className="flex flex-wrap items-center justify-end gap-3 p-4 sm:p-6 border-t border-gray-200 bg-gray-50">
+            {!readOnly && canMarkAsOrdered && (linkedProjectId || purchaseOrder.estimateId) &&
+              <BusinessActionButton disabled={busy} capability="write:purchasing"
+                requires={linkedProjectId ? ["read:projects", "read:inventory", "read:estimates"] : ["read:inventory", "read:estimates"]}
+                className="rounded-lg border px-4 py-2" onClick={addMissing}>
+                Add all missing items to purchase order
+              </BusinessActionButton>}
+            {!readOnly && onDelete && canMarkAsOrdered &&
+              <BusinessActionButton disabled={busy} capability="write:purchasing" className="rounded-lg border px-4 py-2"
+                onClick={async () => {
+                  if (!confirm('Delete this draft purchase order?')) return;
+                  setBusy(true);
+                  try { await onDelete(purchaseOrder.id); onClose(); }
+                  catch (error) { setFeedback({ error: true, message: error instanceof Error ? error.message : 'The order could not be deleted.' }); }
+                  finally { setBusy(false); }
+                }}>
+                Delete draft
+              </BusinessActionButton>}
+            {!readOnly && <BusinessActionButton
+              disabled={busy || purchaseOrder.status !== 'pending'}
               onClick={() => onEdit(purchaseOrder)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors" capability="write:purchasing" requires={["write:inventory"]}
             >
               <Edit2 className="w-4 h-4" />
               Edit P.O.
-            </BusinessActionButton>
+            </BusinessActionButton>}
 
-            {canMarkAsOrdered && (
+            {!readOnly && canMarkAsOrdered && (
               <BusinessActionButton
+                disabled={busy}
                 onClick={handleMarkAsOrdered}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700" capability="write:purchasing" requires={["write:inventory"]}
               >
@@ -216,8 +268,9 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
               </BusinessActionButton>
             )}
 
-            {canReceive && (
+            {!readOnly && canReceive && (
               <BusinessActionButton
+                disabled={busy}
                 onClick={() => setShowReceiveModal(true)}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700" capability="write:purchasing" requires={["write:inventory"]}
               >
@@ -226,8 +279,9 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
               </BusinessActionButton>
             )}
 
-            {canCancel && (
+            {!readOnly && canCancel && (
               <BusinessActionButton
+                disabled={busy}
                 onClick={handleCancel}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700" capability="write:purchasing" requires={["write:inventory"]}
               >
