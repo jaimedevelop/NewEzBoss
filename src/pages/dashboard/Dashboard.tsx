@@ -13,13 +13,14 @@ export default function Dashboard() {
   return (
     <div className="min-w-0 space-y-8">
       <VariableHeader
+        compactWithMobileMenu
         title={`Welcome back, ${userName}!`}
         subtitle="Here's what's happening with your business today."
         Icon={LayoutDashboard}
         rightContent={
-          <div className="text-right">
-            <p className="text-sm text-orange-100">Today</p>
-            <p className="text-xl font-semibold">
+          <div className="lg:text-right">
+            <p className="hidden text-sm text-orange-100 lg:block">Today</p>
+            <p className="text-sm font-semibold lg:text-xl">
               {new Date().toLocaleDateString('en-US', {
                 timeZone: userProfile?.timezone,
                 weekday: 'long',

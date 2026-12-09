@@ -64,6 +64,7 @@ const EstimatesHome: React.FC = () => {
             title="Estimates"
             subtitle="Create, manage, and track project estimates and proposals."
             Icon={FileText}
+            compactWithMobileMenu
             rightAction={{
               label: "New Estimate",
               capability: 'write:estimates',

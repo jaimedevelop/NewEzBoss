@@ -4,12 +4,13 @@ import { Combobox } from '../../../../mainComponents/forms/Combobox';
 import { useAuthContext } from '../../../../contexts/AuthContext';
 import { estimatesApiRequest, DOCUMENTS_UPDATED_EVENT, getDocumentsRevision } from '../../../../services/estimates/estimatesApi';
 import { getClientsGroupedByLetter, type Client } from '../../../../services/clients';
-import { address, formatDate, invoiceBalance, money, selectDocuments, type DocumentRow, type Period } from './documents';
+import { address, formatDate, invoiceBalance, money, selectDocuments, type DocumentKind, type DocumentRow, type Period } from './documents';
 import DocumentNotice from './DocumentNotice';
 
 type CachedData = { identity: string; rows: DocumentRow[]; clients: Client[]; billingUnavailable: boolean; clientData: Promise<Client[] | null> };
 export const clearRecentDocumentsCache = () => cache.clear();
 const cache = new Map<string, { revision: number; request: Promise<CachedData> }>();
+const documentKinds = ['estimates', 'invoices'] as const;
 
 export default function RecentDocuments() {
     const { currentUser, userProfile, isLoading, isAuthenticated, canPerform } = useAuthContext();
@@ -17,12 +18,13 @@ export default function RecentDocuments() {
     const clientsPermitted = isAuthenticated && canPerform('read:clients');
     const identity = currentUser?.uid;
     const [period, setPeriod] = useState<Period>('Last 30 days');
+    const [activeKind, setActiveKind] = useState<DocumentKind>('estimates');
     const [data, setData] = useState<CachedData | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [retry, setRetry] = useState(0);
     const [now, setNow] = useState(() => new Date());
-    const filterId = useId();
+    const panelId = useId();
     useEffect(() => {
       const update = () => setRetry(value => value + 1);
       window.addEventListener(DOCUMENTS_UPDATED_EVENT, update);
@@ -76,7 +78,7 @@ export default function RecentDocuments() {
       estimates: selectDocuments(visibleData?.rows ?? [], 'estimates', period, now, userProfile?.timezone),
       invoices: selectDocuments(visibleData?.rows ?? [], 'invoices', period, now, userProfile?.timezone),
     };
-    const notices = (kind: 'estimates' | 'invoices') => {
+    const notices = (kind: DocumentKind) => {
       if (busy || !permitted || error) return [];
       const selection = selections[kind];
       const documentLinks = (documents: DocumentRow[]) => <> ({documents.map((document, index) => {
@@ -90,9 +92,37 @@ export default function RecentDocuments() {
       ];
     };
 
+    const periodFilter = <div aria-label="Recent documents date range" role="group" className="ml-auto w-36">
+      <Combobox
+        color="orange"
+        appearance="outlined"
+        searchable={false}
+        value={period}
+        onChange={value => setPeriod(value as Period)}
+        options={(['Last 7 days', 'Last 30 days', 'Last 90 days'] as const).map(value => ({ value, label: value }))}
+      />
+    </div>;
+
     return <section aria-label="Recent estimates and invoices" className="min-w-0 h-full">
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-      <div className="grid rounded-t-xl border-b border-gray-200 bg-white md:grid-cols-2 md:divide-x md:divide-gray-200">
+      <div className="md:hidden">
+        <div role="group" aria-label="Recent document type" className="grid grid-cols-2 gap-2 border-b border-gray-200 p-2">
+          {documentKinds.map(kind => (
+            <button key={kind} type="button" aria-pressed={activeKind === kind} aria-controls={`${panelId}-${kind}`}
+              onClick={() => setActiveKind(kind)}
+              className={`min-h-11 rounded-lg px-2 text-sm font-medium capitalize focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-600 ${activeKind === kind ? 'bg-orange-100 text-orange-800' : 'text-gray-600 hover:bg-gray-50'}`}>
+              {kind === 'estimates' ? 'Estimates' : 'Invoices'}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 items-center border-b border-gray-200 px-4 py-2">
+          <div className="col-start-1 row-start-1 justify-self-end">
+            <DocumentNotice key={activeKind} title={activeKind === 'estimates' ? 'Estimates' : 'Invoices'} messages={notices(activeKind)} />
+          </div>
+          <div className="col-start-2 row-start-1">{periodFilter}</div>
+        </div>
+      </div>
+      <div className="hidden rounded-t-xl border-b border-gray-200 bg-white md:grid md:grid-cols-2 md:divide-x md:divide-gray-200">
         <div className="relative flex items-center gap-2 pl-7 pr-4 py-2 sm:pl-8 sm:pr-6"><span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-4 bg-[linear-gradient(to_right,#f97316_0px,#f97316_10px,#ffffff_10px,#ffffff_12px,#f97316_12px,#f97316_14px,#ffffff_14px)] rounded-tl-xl" />
           <h2 className="text-sm font-light uppercase tracking-wider text-black">Estimates</h2>
           <DocumentNotice title="Estimates" messages={notices('estimates')} />
@@ -102,25 +132,15 @@ export default function RecentDocuments() {
             <h2 className="text-sm font-light uppercase tracking-wider text-black">Invoices</h2>
             <DocumentNotice title="Invoices" messages={notices('invoices')} />
           </div>
-          <div className="ml-auto flex items-center gap-2">
-            <div aria-labelledby={filterId} role="group" className="w-36">
-              <Combobox
-                color="orange"
-                appearance="outlined"
-                searchable={false}
-                value={period}
-                onChange={value => setPeriod(value as Period)}
-                options={(['Last 7 days', 'Last 30 days', 'Last 90 days'] as const).map(value => ({ value, label: value }))}
-              />
-            </div>
-          </div>
+          {periodFilter}
         </div>
       </div>
-      <div className="grid min-w-0 divide-y divide-gray-200 md:grid-cols-2 md:divide-x md:divide-y-0">
-      {(['estimates', 'invoices'] as const).map(kind => {
+      <div className="grid min-w-0 md:grid-cols-2 md:divide-x md:divide-gray-200">
+      {documentKinds.map(kind => {
         const title = kind === 'estimates' ? 'Recent Estimates' : 'Recent Invoices';
         const selection = selections[kind];
-        return <section key={kind} aria-label={title} className="flex min-w-0 flex-col">
+        return <section key={kind} id={`${panelId}-${kind}`} aria-label={title}
+          className={`min-w-0 flex-col md:flex ${activeKind === kind ? 'flex' : 'hidden'}`}>
       <div className="flex flex-1 flex-col p-4 text-sm font-light leading-relaxed sm:p-6" aria-busy={busy}>
         {busy ? <p role="status" className="py-8 text-center text-gray-500">Loading {kind}…</p>
           : !permitted ? <p role="status" className="py-8 text-gray-500">{title} unavailable. Estimate access is required.</p>

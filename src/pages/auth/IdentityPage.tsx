@@ -12,7 +12,7 @@ function googleSignInError(code: string | null) {
  if (code === 'google_migration_not_allowed') return 'This Google identity is not approved for migration. Contact EzBoss support to verify your existing account.';
  if (code === 'account_not_linked') return 'An EzBoss sign-in already uses this email. Sign in with that method and link Google in account security.';
  if (code === 'signup_disabled') return 'Google sign-in requires an existing EzBoss account linked to this Google account. Use your usual sign-in method.';
- if (code === 'SOCIAL_MFA_CONTINUATION_REQUIRED') return 'Use your password and authenticator or an enrolled passkey to sign in.';
+ if (code === 'SOCIAL_MFA_CONTINUATION_REQUIRED') return 'Use your EzBoss password and authenticator to sign in.';
  if (code === 'access_denied') return 'Google sign-in was cancelled or access was denied.';
  return 'Google sign-in could not finish. Try again or use your usual sign-in method.';
 }
@@ -155,12 +155,22 @@ export default function IdentityPage({mode}:{mode:Mode}) {
    {(mode==='signup'||mode==='consent')&&(config?.termsURL&&config?.privacyURL?<label className="ez-identity-check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)} /><span>I accept the <a href={config.termsURL} target="_blank" rel="noreferrer">terms</a> and <a href={config.privacyURL} target="_blank" rel="noreferrer">privacy policy</a>.</span></label>:<p role="status">{configLoading ? 'Loading account configuration…' : configError ? 'Retry loading the account configuration to continue.' : mode==='consent' ? 'Account terms are not configured. Contact EzBoss support to continue.' : 'Account creation will be available once the legal documents are published.'}</p>)}
    <button className="ez-auth-primary" type="submit" disabled={busy||!!resendAfter||((mode==='signup'||mode==='consent')&&!config?.termsVersion)}>{busy?'Please wait…':mode==='login'?'Sign in':mode==='signup'?'Create account':mode==='mfa'?'Verify':mode==='consent'?'Accept and continue':mode==='verify-email'?'Resend verification':mode==='forgot-password'?'Send recovery link':'Update password'}</button>
   </form>
-  {mode==='login'&&<div className="ez-identity-actions"><button className="ez-auth-primary" type="button" disabled={busy} onClick={()=>void alternative(()=>authClient.signIn.passkey())}>Sign in with a passkey</button>{config?.providers?.includes('google')&&<button type="button" className="ez-auth-primary" disabled={busy} onClick={()=>void alternative(()=>authClient.signIn.social({
-   provider:'google',
-   requestSignUp:config.googleMigrationEnabled===true,
-   callbackURL:window.location.origin+'/auth/google/complete'+suffix,
-   errorCallbackURL:window.location.origin+'/login'+suffix+'&googleSignInFailed=1',
-  }))}>Continue with Google</button>}<Link to={'/forgot-password'+suffix}>Forgot password?</Link></div>}
+  {mode === 'login' && (
+   <div className="ez-identity-actions">
+    {config?.providers?.includes('google') && (
+     <button type="button" className="ez-google-sign-in" disabled={busy} onClick={() => void alternative(() => authClient.signIn.social({
+      provider: 'google',
+      requestSignUp: config.googleMigrationEnabled === true,
+      callbackURL: window.location.origin + '/auth/google/complete' + suffix,
+      errorCallbackURL: window.location.origin + '/login' + suffix + '&googleSignInFailed=1',
+     }))}>
+      <img src="/brands/google/google-g.png" alt="" width="20" height="20" />
+      Continue with Google
+     </button>
+    )}
+    <Link to={'/forgot-password' + suffix}>Forgot password?</Link>
+   </div>
+  )}
   <div className="ez-auth-alternate">{mode!=='login'&&<Link to={'/landing/login'+suffix}>Sign in</Link>}{mode!=='signup'&&<Link to={'/landing/signup'+suffix}>Create account</Link>}</div>
  </AuthLayout>;
 }

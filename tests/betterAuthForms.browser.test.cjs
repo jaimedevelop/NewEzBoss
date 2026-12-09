@@ -45,6 +45,8 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
     return route.fulfill({status:204});
    }
    if(url.pathname.endsWith('EzBossLogo.png'))return route.fulfill({contentType:'image/png',body:logo});
+   if(url.pathname==='/brands/google/google-g.png')return route.fulfill({contentType:'image/png',path:'public/brands/google/google-g.png'});
+   if(url.pathname==='/brands/google/GoogleSans-Medium.woff2')return route.fulfill({contentType:'font/woff2',path:'public/brands/google/GoogleSans-Medium.woff2'});
    if(url.pathname.endsWith('.png'))return route.fulfill({status:204});
    return route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0}*{box-sizing:border-box}${css}</style><div id="root"></div><script>${script.replaceAll('</script>','<\\/script>')}</script>`});
   });
@@ -52,7 +54,14 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
    if ([390,1280].includes(width)) {
     await page.goto('http://localhost:5173/login');
     const social=page.waitForRequest(req=>req.url().endsWith('/api/auth/sign-in/social'));
-    await page.getByRole('button',{name:'Continue with Google'}).click();
+    const googleButton = page.getByRole('button', { name: 'Continue with Google' });
+    await googleButton.waitFor();
+    const logo = googleButton.locator('img');
+    await logo.evaluate(image => image.decode());
+    assert.equal((await logo.boundingBox()).width, 20);
+    assert.equal(await page.evaluate(async () => (await document.fonts.load('500 14px "Google Sans"')).length), 1);
+    assert.equal(await page.getByRole('button', { name: 'Sign in with a passkey' }).count(), 0);
+    await googleButton.click();
     assert.equal((await social).postDataJSON().requestSignUp,true);
     googleSession=true;
     const callback='http://localhost:5173/auth/google/complete?returnTo=%2Fprojects';

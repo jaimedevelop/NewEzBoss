@@ -18,6 +18,7 @@ interface VariableHeaderProps {
     onBack?: () => void;
     color?: VariableHeaderColor;
     className?: string;
+    compactWithMobileMenu?: boolean;
     rightAction?: { capability?: string;
         label: string;
         onClick: () => void;
@@ -33,6 +34,7 @@ const VariableHeader: React.FC<VariableHeaderProps> = ({
     onBack,
     color = 'orange',
     className = '',
+    compactWithMobileMenu = false,
     rightAction,
     rightContent
 }) => {
@@ -40,9 +42,9 @@ const VariableHeader: React.FC<VariableHeaderProps> = ({
     const { gradient, text, hoverBg } = COLOR_CLASSES[color];
 
     return (
-        <div className={`bg-gradient-to-r ${gradient} shadow-sm text-white p-8 -mx-4 -mt-16 sm:-mx-6 lg:-mx-8 lg:-mt-8 ${className}`}>
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center space-x-4">
+        <div className={`bg-gradient-to-r ${gradient} shadow-sm text-white -mx-4 -mt-16 sm:-mx-6 lg:-mx-8 lg:-mt-8 ${compactWithMobileMenu ? 'py-3 pl-[4.5rem] pr-4 lg:p-8' : 'p-8'} ${className}`}>
+            <div className={`flex flex-col ${compactWithMobileMenu ? 'lg:flex-row lg:items-center lg:justify-between' : 'sm:flex-row sm:items-center sm:justify-between'}`}>
+                <div className={`flex items-center ${compactWithMobileMenu ? 'min-w-0 lg:space-x-4' : 'space-x-4'}`}>
                     {onBack && (
                         <button
                             onClick={onBack}
@@ -66,13 +68,13 @@ const VariableHeader: React.FC<VariableHeaderProps> = ({
                             </svg>
                         </button>
                     )}
-                    <div className="bg-white bg-opacity-20 p-3 rounded-lg">
+                    <div className={`bg-white bg-opacity-20 p-3 rounded-lg ${compactWithMobileMenu ? 'hidden lg:block' : ''}`}>
                         <Icon className="h-8 w-8" />
                     </div>
-                    <div>
-                        <h1 className="text-3xl font-bold mb-2">{title}</h1>
+                    <div className={compactWithMobileMenu ? 'min-w-0 [overflow-wrap:anywhere]' : undefined}>
+                        <h1 className={`font-bold ${compactWithMobileMenu ? 'text-xl leading-tight lg:mb-2 lg:text-3xl' : 'text-3xl mb-2'}`}>{title}</h1>
                         {subtitle && (
-                            <p className="text-orange-100 text-lg">
+                            <p className={`text-orange-100 text-lg ${compactWithMobileMenu ? 'hidden lg:block' : ''}`}>
                                 {subtitle}
                             </p>
                         )}
@@ -88,7 +90,7 @@ const VariableHeader: React.FC<VariableHeaderProps> = ({
                     </button>
                 )}
                 {rightContent && (
-                    <div className="mt-4 sm:mt-0">
+                    <div className={compactWithMobileMenu ? undefined : 'mt-4 sm:mt-0'}>
                         {rightContent}
                     </div>
                 )}

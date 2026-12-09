@@ -114,3 +114,32 @@
 }
 
 .ez-identity-form~.ez-auth-alternate{display:flex;flex-wrap:wrap;gap:16px}.ez-identity-form .ez-identity-link{border:0;padding-left:0;font:inherit}.ez-identity-form .ez-auth-primary,.ez-identity-actions .ez-auth-primary{border:1px solid #a63e06;border-radius:3px}.ez-identity-actions>a{color:#943d06}.ez-identity-form button:disabled,.ez-identity-actions button:disabled{opacity:.55;cursor:wait}
+
+@font-face {
+  font-family: "Google Sans";
+  src: url("/brands/google/GoogleSans-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+.ez-identity-actions .ez-google-sign-in {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid #747775;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 14px / 20px "Google Sans", Arial, sans-serif;
+  cursor: pointer;
+}
+
+.ez-google-sign-in img {
+  flex: none;
+}
+
+.ez-google-sign-in:hover:not(:disabled) {
+  border-color: #1f1f1f;
+}
