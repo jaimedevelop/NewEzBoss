@@ -55,7 +55,7 @@ const ProjectTabs: React.FC<ProjectTabsProps> = ({ activeTab, onTabChange }) => 
     return (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
             {/* Tab Navigation */}
-            <div className="border-b border-gray-200 overflow-x-auto">
+            <div className="border-b border-gray-200 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <div className="flex" role="group" aria-label="Project sections">
                     {tabs.map((tab) => {
                         const Icon = tab.icon;

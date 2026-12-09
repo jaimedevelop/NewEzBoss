@@ -123,7 +123,7 @@ export default function ProjectInventory({ projectId, archived, revision, orderI
                 <h2 id="project-inventory-heading" className="text-xl font-bold">{catalog ? 'Inventory catalog' : 'Inventory'}</h2>
                 <div className="ml-auto flex flex-wrap justify-end gap-2">
                     {!catalog && !archived && result?.canAssign && <>
-                        <button className="rounded-lg border px-3 py-2 text-sm font-medium" onClick={() => setPicker('inventory')}>Add Items</button>
+                        <button className={primaryActionClass} onClick={() => setPicker('inventory')}>Add Items</button>
                         {result.canImport && <button className="rounded-lg border px-3 py-2 text-sm font-medium" onClick={() => setPicker('collection')}>Import Collection</button>}
                     </>}
                 </div>
@@ -146,12 +146,14 @@ export default function ProjectInventory({ projectId, archived, revision, orderI
                 {!result.items.length && <p>{catalog || search ? 'No matching inventory items.'
                     : 'There are no items in this project\'s inventory, select "Add Items" or "Import Collection" to add some.'}</p>}
                 <div className="overflow-x-auto rounded-lg border" tabIndex={0} role="region" aria-label="Project inventory table">
-                    <table className="w-full min-w-[430px] text-sm">
+                    <table className="w-full text-sm">
                         <thead className="bg-gray-50 text-left">
                             <tr>
-                                <th scope="col" className="px-3 py-2">Title</th>
-                                {['Price', 'Available', 'Assigned'].map(label => <th key={label} scope="col" className="px-2 py-2 text-right">{label}</th>)}
-                                <th scope="col"><span className="sr-only">Purchase order</span></th>
+                                <th scope="col" className="px-1.5 py-2 sm:px-3">Title</th>
+                                <th scope="col" className="w-px px-1 py-2 text-right">Price</th>
+                                <th scope="col" className="w-px px-1 py-2 text-center">Available</th>
+                                <th scope="col" className="w-px px-1 py-2 text-center">Assigned</th>
+                                <th scope="col" className="hidden w-px sm:table-cell"><span className="sr-only">Purchase order</span></th>
                             </tr>
                         </thead>
                         {inventoryGroups.filter(([type]) => type !== 'estimate-only' || result.items.some(item => item.itemType === type)).map(([type, label, color]) => <tbody key={type}>
@@ -205,9 +207,18 @@ function InventoryRow({ item, path, canAssign, canOrder, adding, onAdd, onSaved 
         }
     }
 
+    const purchaseOrderButton = canOrder && (
+        <button type="button" disabled={adding} onClick={onAdd}
+            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-orange-300 px-3 py-1.5 text-sm font-medium text-orange-700 hover:bg-orange-50 focus-visible:ring-2 focus-visible:ring-orange-500 disabled:opacity-50"
+            aria-label={`Add to Purchase Order for ${item.name}`}>
+            <Truck size={18} className="shrink-0" aria-hidden="true" />
+            Add to Purchase Order
+        </button>
+    );
+
     return <>
         <tr className="border-t align-top">
-            <th scope="row" className="break-words px-3 py-2 text-left font-medium">
+            <th scope="row" className="px-1.5 py-2 text-left font-medium [overflow-wrap:anywhere] sm:px-3">
                 {item.name}
                 {item.estimatedQuantity != null && <div className="text-xs font-normal text-gray-700">Estimated: {item.estimatedQuantity}</div>}
                 {(item.sku || item.unit) && <div className="text-xs font-normal text-gray-600">{[item.sku, item.unit].filter(Boolean).join(' · ')}</div>}
@@ -216,23 +227,21 @@ function InventoryRow({ item, path, canAssign, canOrder, adding, onAdd, onSaved 
                     {' · '}{order.status.replace(/_/g, ' ')}
                 </div>)}
             </th>
-            <td className="whitespace-nowrap px-2 py-2 text-right">{item.price == null ? '—' : currency.format(item.price)}</td>
-            <td className="px-2 py-2 text-right">{item.available ?? '—'}</td>
-            <td className="px-2 py-2 text-right">
+            <td className="whitespace-nowrap px-1 py-2 text-right">{item.price == null ? '—' : currency.format(item.price)}</td>
+            <td className="px-1 py-2 text-center [overflow-wrap:anywhere]">{item.available ?? '—'}</td>
+            <td className="px-1 py-2 text-center [overflow-wrap:anywhere]">
                 {item.itemType === 'product' && canAssign && (available > 0 || assigned > 0)
                     ? <button className="text-orange-700 underline" aria-label={`Edit assignment for ${item.name} (${assigned} assigned)`}
                         onClick={() => { setError(''); setEditing(value => !value); }}>{assigned}</button>
                     : item.assignedQuantity ?? '—'}
             </td>
-            <td className="px-2 py-1 text-center">
-                {canOrder && <button type="button" disabled={adding} onClick={onAdd}
-                    className="inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-orange-300 px-3 py-1.5 text-sm font-medium text-orange-700 hover:bg-orange-50 focus-visible:ring-2 focus-visible:ring-orange-500 disabled:opacity-50"
-                    aria-label={`Add to Purchase Order for ${item.name}`}>
-                    <Truck size={18} aria-hidden="true" />
-                    Add to Purchase Order
-                </button>}
+            <td className="hidden px-1 py-1 text-center sm:table-cell sm:whitespace-nowrap">
+                {purchaseOrderButton}
             </td>
         </tr>
+        {canOrder && <tr className="sm:hidden">
+            <td colSpan={4} className="px-1.5 pb-2 text-right">{purchaseOrderButton}</td>
+        </tr>}
         {editing && <tr><td colSpan={5} className="px-3 pb-3">
             <form onSubmit={save} className="rounded-lg bg-gray-50 p-3">
                 <fieldset disabled={busy} className="space-y-2">

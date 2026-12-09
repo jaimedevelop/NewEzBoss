@@ -8,6 +8,18 @@ import { Collection, getCollectionsPage, deleteCollection, duplicateCollection }
 import { updateCollectionLastAccessed } from '../../services/collections/collections.mutations';
 import { Alert } from '../../mainComponents/ui/Alert';
 
+const actionClassName =
+  'group flex items-center gap-4 rounded-xl border-2 border-transparent bg-gradient-to-r p-4 text-white ' +
+  'transition-all duration-300 enabled:active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ' +
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 ' +
+  'md:min-h-[300px] md:flex-col md:justify-center md:gap-6 md:bg-gradient-to-br md:p-12 md:shadow-lg ' +
+  'md:enabled:hover:scale-105 md:enabled:hover:shadow-2xl';
+const actionIconClassName =
+  'flex shrink-0 rounded-xl bg-white/20 p-3 transition-all duration-300 md:rounded-full md:p-8 ' +
+  'md:group-enabled:group-hover:scale-110 md:group-enabled:group-hover:bg-white/30';
+const actionTitleClassName = 'text-base font-bold md:mb-2 md:text-3xl';
+const actionDescriptionClassName = 'mt-0.5 text-xs text-white/90 md:mt-0 md:text-lg';
+
 const Collections: React.FC = () => {
   const navigate = useNavigate();
   const { canPerform } = useAuthContext();
@@ -105,7 +117,7 @@ const Collections: React.FC = () => {
         </div>
       )}
 
-      <div className="max-w-2xl w-full">
+      <div className="w-full max-w-5xl">
         <div className="text-center mb-12">
           <div className="inline-flex items-center justify-center w-20 h-20 bg-orange-100 rounded-full mb-6">
             <FolderOpen className="w-10 h-10 text-orange-600" />
@@ -118,51 +130,45 @@ const Collections: React.FC = () => {
           </p>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-4 max-w-md mx-auto">
-          <BusinessActionButton capability="write:collections"
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-8">
+          <BusinessActionButton
+            capability="write:collections"
             onClick={() => navigate('/collections/create')}
             disabled={loading}
-            className="group relative overflow-hidden bg-white border-2 border-gray-200 rounded-xl p-6 hover:border-orange-500 transition-all duration-300 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`${actionClassName} from-orange-500 to-orange-600 md:enabled:hover:border-orange-500 md:enabled:hover:from-orange-600 md:enabled:hover:to-orange-700`}
           >
-            <div className="relative z-10">
-              <div className="inline-flex items-center justify-center w-14 h-14 bg-orange-100 rounded-full mb-4 group-hover:bg-orange-200 transition-colors">
-                <Plus className="w-7 h-7 text-orange-600" />
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                Create Collection
-              </h3>
-              <p className="text-sm text-gray-600">
+            <span className={actionIconClassName}>
+              <Plus aria-hidden="true" className="h-7 w-7 md:h-16 md:w-16" />
+            </span>
+            <span className="text-left md:text-center">
+              <span className={`block ${actionTitleClassName}`}>Create Collection</span>
+              <span className={`block ${actionDescriptionClassName}`}>
                 Set up product categories and filters
-              </p>
-            </div>
-            <div className="absolute inset-0 bg-gradient-to-br from-orange-50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+              </span>
+            </span>
           </BusinessActionButton>
 
           <button
             onClick={() => navigate('/collections/list')}
             disabled={loading || totalCollections === 0}
-            className="group relative overflow-hidden bg-white border-2 border-gray-200 rounded-xl p-6 hover:border-blue-500 transition-all duration-300 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`${actionClassName} from-blue-500 to-blue-600 md:enabled:hover:border-blue-500 md:enabled:hover:from-blue-600 md:enabled:hover:to-blue-700`}
           >
-            <div className="relative z-10">
-              <div className="inline-flex items-center justify-center w-14 h-14 bg-blue-100 rounded-full mb-4 group-hover:bg-blue-200 transition-colors">
-                <FolderOpen className="w-7 h-7 text-blue-600" />
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                View Collections
-              </h3>
-              <p className="text-sm text-gray-600">
+            <span className={actionIconClassName}>
+              <FolderOpen aria-hidden="true" className="h-7 w-7 md:h-16 md:w-16" />
+            </span>
+            <span className="text-left md:text-center">
+              <span className={`block ${actionTitleClassName}`}>View Collections</span>
+              <span className={`block ${actionDescriptionClassName}`}>
                 {totalCollections === 0
                   ? 'No collections yet'
-                  : `${totalCollections} collection${totalCollections !== 1 ? 's' : ''}`
-                }
-              </p>
-            </div>
-            <div className="absolute inset-0 bg-gradient-to-br from-blue-50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                  : `${totalCollections} collection${totalCollections !== 1 ? 's' : ''}`}
+              </span>
+            </span>
           </button>
         </div>
 
         {!loading && totalCollections > 0 && (
-          <div className="mt-12">
+          <div className="mx-auto mt-12 max-w-2xl">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">
               Recent Collections
             </h2>
