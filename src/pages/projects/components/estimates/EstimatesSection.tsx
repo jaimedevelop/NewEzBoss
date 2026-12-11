@@ -55,9 +55,9 @@ export const EstimatesSection: React.FC<EstimatesSectionProps> = ({ projectId })
 
     const handleDelete = async (estimateId: string, estimateDisplayName: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (window.confirm(`Are you sure you want to delete estimate ${estimateDisplayName}? This action cannot be undone.`)) {
+        if (window.confirm(`Are you sure you want to delete estimate ${estimateDisplayName}? It will stay in Recently Deleted for 30 days.`)) {
             try {
-                await deleteEstimate(estimateId);
+                if (!await deleteEstimate(estimateId)) return;
                 await loadEstimates();
                 setAlert({ type: 'success', message: `Estimate ${estimateDisplayName} deleted successfully!` });
             } catch (error) {

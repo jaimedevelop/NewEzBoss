@@ -1,26 +1,19 @@
 // src/pages/accessControl/logic/useAccessControlRoles.ts
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useAuthContext } from '../../../contexts/AuthContext';
 import {
   createRole,
   deleteRole,
-  getFeatures,
-  getPages,
-  getRoles,
+  getRoleConfiguration,
   updateRole,
   type CreateRoleInput,
-  type FeatureDefinition,
-  type PageDefinition,
-  type Role,
   type UpdateRoleInput,
 } from '../../../services/accessControl';
 
-export function useAccessControlRoles() {
+export function useAccessControlRoles({ roles, pages, features }: Awaited<ReturnType<typeof getRoleConfiguration>>) {
   const { getAccessToken } = useAuthContext();
-  const [roles, setRoles] = useState<Role[]>([]);
-  const [pages, setPages] = useState<PageDefinition[]>([]);
-  const [features, setFeatures] = useState<FeatureDefinition[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [configuration, setConfiguration] = useState({ roles, pages, features });
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadRoles = useCallback(async () => {
@@ -29,24 +22,13 @@ export function useAccessControlRoles() {
     try {
       const token = await getAccessToken();
       if (!token) throw new Error('Not authenticated');
-      const [rolesData, pagesData, featuresData] = await Promise.all([
-        getRoles(token),
-        getPages(token),
-        getFeatures(token),
-      ]);
-      setRoles(rolesData);
-      setPages(pagesData);
-      setFeatures(featuresData);
+      setConfiguration(await getRoleConfiguration(token));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load roles');
     } finally {
       setIsLoading(false);
     }
   }, [getAccessToken]);
-
-  useEffect(() => {
-    loadRoles();
-  }, [loadRoles]);
 
   const addRole = useCallback(
     async (input: CreateRoleInput) => {
@@ -78,5 +60,5 @@ export function useAccessControlRoles() {
     [getAccessToken, loadRoles]
   );
 
-  return { roles, pages, features, isLoading, error, reload: loadRoles, addRole, editRole, removeRole };
+  return { ...configuration, isLoading, error, reload: loadRoles, addRole, editRole, removeRole };
 }

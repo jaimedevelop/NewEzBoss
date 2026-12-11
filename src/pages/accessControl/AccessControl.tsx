@@ -1,5 +1,5 @@
 // src/pages/accessControl/AccessControl.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ShieldCheck, UserPlus, Plus } from 'lucide-react';
 import VariableHeader from '../../mainComponents/ui/VariableHeader';
@@ -11,16 +11,98 @@ import RolesList from './views/RolesList';
 import RoleFormModal from './views/RoleFormModal';
 import { useAccessControlUsers } from './logic/useAccessControlUsers';
 import { useAccessControlRoles } from './logic/useAccessControlRoles';
-import type { AccessControlUser, Role } from '../../services/accessControl';
+import { getAccessControlData, type AccessControlUser, type Role } from '../../services/accessControl';
+import { useAuthContext } from '../../contexts/AuthContext';
+import { AdminVerificationRequired, adminVerificationMessage } from '../../services/security/adminStepUp';
+
+type AccessControlData = Awaited<ReturnType<typeof getAccessControlData>>;
+type PageState =
+  | { status: 'loading' }
+  | { status: 'ready'; data: AccessControlData }
+  | { status: 'locked'; verify?: () => Promise<string> }
+  | { status: 'error' };
+
+async function loadPage(token: Promise<string | undefined>): Promise<PageState> {
+  try {
+    const accessToken = await token;
+    if (!accessToken) throw new Error('Not authenticated');
+    return { status: 'ready', data: await getAccessControlData(accessToken) };
+  } catch (error) {
+    return error instanceof AdminVerificationRequired
+      ? { status: 'locked', verify: error.retry }
+      : { status: 'error' };
+  }
+}
 
 const AccessControl: React.FC = () => {
+  const { getAccessToken } = useAuthContext();
+  const [state, setState] = useState<PageState>({ status: 'loading' });
+  const [retryCount, setRetryCount] = useState(0);
+  const load = useRef<{ retryCount: number; result: Promise<PageState> }>();
+
+  useEffect(() => {
+    let active = true;
+    // Share the in-flight load across effect replays and auth context renders.
+    if (load.current?.retryCount !== retryCount) {
+      load.current = { retryCount, result: loadPage(getAccessToken()) };
+    }
+    void load.current.result.then(result => {
+      if (active) setState(result);
+    });
+    return () => { active = false; };
+  }, [getAccessToken, retryCount]);
+
+  const retry = () => {
+    const nextAttempt = retryCount + 1;
+    if (state.status === 'locked' && state.verify) {
+      const verify = state.verify;
+      // Invoke directly from the click so the browser permits the verification window.
+      const token = verify().catch(error => {
+        throw new AdminVerificationRequired(adminVerificationMessage(error), verify);
+      });
+      load.current = { retryCount: nextAttempt, result: loadPage(token) };
+    }
+    setState({ status: 'loading' });
+    setRetryCount(nextAttempt);
+  };
+
+  return (
+    <div className="space-y-8">
+      <VariableHeader
+        title="Access Control"
+        subtitle="Manage users, roles, and page permissions"
+        Icon={ShieldCheck}
+      />
+      {state.status === 'ready' && <AccessControlContent data={state.data} />}
+      {state.status === 'loading' && <p role="status">Loading Access Control…</p>}
+      {(state.status === 'locked' || state.status === 'error') && (
+        <section className="rounded-lg border border-gray-200 bg-white p-6 text-center">
+          <p role="status" className="mb-4 text-gray-900">
+            {state.status === 'locked'
+              ? 'Page not accessible without additional administrator verification'
+              : 'Access Control could not be loaded.'}
+          </p>
+          <button
+            type="button"
+            onClick={retry}
+            className="rounded-lg bg-orange-600 px-4 py-2 text-white hover:bg-orange-700"
+          >
+            {state.status === 'locked' ? 'Verify Administrator Access' : 'Try Again'}
+          </button>
+        </section>
+      )}
+    </div>
+  );
+};
+
+const AccessControlContent = ({ data }: { data: AccessControlData }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<AccessControlTab>(
     (searchParams.get('tab') as AccessControlTab) || 'users'
   );
 
-  const { users, isLoading: usersLoading, changeUserRole, removeUser } = useAccessControlUsers();
-  const { roles, pages, features, isLoading: rolesLoading, addRole, editRole, removeRole } = useAccessControlRoles();
+  const { users, changeUserRole, removeUser } = useAccessControlUsers(data.users);
+  const { roles, pages, features, isLoading: rolesLoading, addRole, editRole, removeRole } = useAccessControlRoles(data);
 
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [editingUser, setEditingUser] = useState<AccessControlUser | null>(null);
@@ -50,12 +132,6 @@ const AccessControl: React.FC = () => {
 
   return (
     <div className="space-y-8">
-      <VariableHeader
-        title="Access Control"
-        subtitle="Manage users, roles, and page permissions"
-        Icon={ShieldCheck}
-      />
-
       <AccessControlTabBar activeTab={activeTab} onTabChange={handleTabChange} />
 
       <div className="space-y-6">
@@ -79,7 +155,7 @@ const AccessControl: React.FC = () => {
               </button>
             </div>
 
-            <UsersTable users={users} isLoading={usersLoading} onEditUser={setEditingUser} />
+            <UsersTable users={users} isLoading={false} onEditUser={setEditingUser} />
 
             {showInviteModal && (
               <InviteUserModal roles={roles} onClose={() => setShowInviteModal(false)} />

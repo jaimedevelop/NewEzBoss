@@ -232,12 +232,12 @@ const EstimateDashboardContent: React.FC = () => {
     if (!estimate?.id) return;
 
     try {
-      await deleteEstimate(estimate.id);
+      if (!await deleteEstimate(estimate.id)) return;
       navigate('/estimates');
     } catch (err) {
       console.error('Error deleting estimate:', err);
       const reason = err instanceof Error ? err.message : '';
-      alert(reason ? `Estimate could not be deleted: ${reason}.` : 'Could not delete estimate. Please try again.');
+      alert(reason ? `Document could not be deleted: ${reason}` : 'Could not delete the document. Please try again.');
     }
   };
 
@@ -415,7 +415,7 @@ const EstimateDashboardContent: React.FC = () => {
           estimate={estimate}
           onBack={handleBack}
           onTaxRateUpdate={estimate.invoiceNumber || estimate.issuedInvoiceId ? undefined : handleTaxRateUpdate}
-          onDelete={!estimate.archivedAt && (estimate.pointOfSale || (!estimate.invoiceNumber && !estimate.issuedInvoiceId)) ? handleDelete : undefined}
+          onDelete={!estimate.archivedAt ? handleDelete : undefined}
           onDuplicate={handleDuplicate}
           isDuplicating={duplicating}
           onCreateInvoice={estimate.issuedInvoiceId || estimate.estimateState === 'invoice' || estimate.estimateState === 'change-order' ? undefined : handleConvertToInvoice}

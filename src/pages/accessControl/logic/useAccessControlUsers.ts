@@ -1,32 +1,11 @@
 // src/pages/accessControl/logic/useAccessControlUsers.ts
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useAuthContext } from '../../../contexts/AuthContext';
-import { getUsers, updateUserRole, deleteUser, type AccessControlUser } from '../../../services/accessControl';
+import { updateUserRole, deleteUser, type AccessControlUser } from '../../../services/accessControl';
 
-export function useAccessControlUsers() {
+export function useAccessControlUsers(initialUsers: AccessControlUser[]) {
   const { getAccessToken } = useAuthContext();
-  const [users, setUsers] = useState<AccessControlUser[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadUsers = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const token = await getAccessToken();
-      if (!token) throw new Error('Not authenticated');
-      const data = await getUsers(token);
-      setUsers(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load users');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [getAccessToken]);
-
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+  const [users, setUsers] = useState(initialUsers);
 
   const changeUserRole = useCallback(
     async (userId: number, roleId: number) => {
@@ -49,5 +28,5 @@ export function useAccessControlUsers() {
     [getAccessToken]
   );
 
-  return { users, isLoading, error, reload: loadUsers, changeUserRole, removeUser };
+  return { users, changeUserRole, removeUser };
 }

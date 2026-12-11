@@ -10,12 +10,27 @@ export function installAdminStepUpPresenter(value: Presenter): () => void {
   presenter = value;
   return () => { if (presenter === value) presenter = undefined; };
 }
+export class AdminVerificationRequired extends Error {
+  constructor(message: string, readonly retry?: () => Promise<string>) {
+    super(message);
+  }
+}
+
+async function presentVerification(action: () => Promise<string>): Promise<string> {
+  if (!presenter) throw new AdminVerificationRequired('Administrator verification is unavailable. Please sign in again.');
+  try {
+    return await presenter(action);
+  } catch (error) {
+    throw new AdminVerificationRequired(error instanceof Error ? error.message : adminVerificationMessage(error), action);
+  }
+}
+
 async function freshAdminToken(expected?:{subject:string;sessionId:string}): Promise<string> {
   if(betterAuthEnabled) {
     const original=await authRequest('/get-session');
     if(expected && (original?.user?.id!==expected.subject || original?.session?.id!==expected.sessionId))throw new Error('Account changed during verification. The action was not retried.');
     if(!original?.session?.id || !presenter)throw new Error('Administrator verification is unavailable. Please sign in again.');
-    return presenter(async()=>{
+    return presentVerification(async()=>{
       const challenge=await authRequest('/ezboss/admin/challenge',{});
       const response=await startAuthentication({optionsJSON:challenge.options});
       await authRequest('/ezboss/admin/verify',{transactionId:challenge.transactionId,response});
@@ -27,7 +42,7 @@ async function freshAdminToken(expected?:{subject:string;sessionId:string}): Pro
   const sdk = getAuth0Client();
   const subject = (await sdk.getUser())?.sub;
   if (!subject || !presenter) throw new Error('Administrator verification is unavailable. Please sign in again.');
-  return presenter(async () => {
+  return presentVerification(async () => {
     // Called directly by the dialog button so the browser permits the popup.
     const token = await sdk.getTokenWithPopup({ authorizationParams: { max_age: 0, prompt: 'login', acr_values: 'urn:ezboss:phishing-resistant-mfa' } }, { timeoutInSeconds: 90 });
     if ((await sdk.getUser())?.sub !== subject) throw new Error('Account changed during verification. The action was not retried.');
@@ -35,14 +50,18 @@ async function freshAdminToken(expected?:{subject:string;sessionId:string}): Pro
     return token;
   });
 }
+export type AdminVerificationAttempt = { token?: Promise<string> };
+
 /** Retry only the explicit pre-action assurance denial, once. Bodies stay in memory. */
-export async function adminFetch(url: string, init: RequestInit = {}, fetcher: typeof fetch = fetch): Promise<Response> {
+export async function adminFetch(url: string, init: RequestInit = {}, fetcher: typeof fetch = fetch, attempt?: AdminVerificationAttempt): Promise<Response> {
   const first = await fetcher(url, init);
   if (first.status !== 403 || (await first.clone().json().catch(() => ({}))).code !== 'ADMIN_STEP_UP_REQUIRED') return first;
   const authorization=new Headers(init.headers).get('Authorization')||'';
   const expected=betterAuthEnabled && authorization.startsWith(`Bearer ${COOKIE_SESSION_HANDLE}:`)?cookieSessionBinding(authorization.slice(7)):undefined;
-  if (!pending) pending = freshAdminToken(expected).finally(() => { pending = undefined; });
-  const token = await pending;
+  const verification = attempt?.token ?? (pending ??= freshAdminToken(expected).finally(() => { pending = undefined; }));
+  // Keep the outcome for the entire page load, including responses arriving after cancellation.
+  if (attempt) attempt.token = verification;
+  const token = await verification;
   const headers = new Headers(init.headers); headers.set('Authorization', `Bearer ${token}`);
   return fetcher(url, { ...init, headers });
 }

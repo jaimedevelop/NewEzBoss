@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuthContext } from '../../../../contexts/AuthContext';
 import { updateCollectionMetadata, uploadCollectionCoverImage, removeCollectionCoverImage } from '../../../../services/collections';
-import { getCollectionClientProfiles, getCollectionContractorRate } from '../../../../services/collections/labor-pricing';
+import { getCollectionClientProfiles, getCollectionContractorRate, getCollectionDefaultHours } from '../../../../services/collections/labor-pricing';
 import type {
   Collection,
   CollectionContentType,
@@ -419,14 +419,14 @@ const CollectionsScreen: React.FC<CollectionsScreenProps> = ({
         newSelection.itemSku = item?.skus?.[0]?.sku || item?.sku;
       }
 
-      if (activeContentType === 'labor') {
+      if (activeContentType === 'labor' && item) {
         const profiles = getCollectionClientProfiles(item);
         const profile = profiles.find(profile => profile.isDefault) ?? profiles[0];
         newSelection.selectedClientProfileId = profile?.id;
         // A lone contractor rate is unambiguous; multiple rates intentionally
         // require a row-level choice instead of being summed.
         newSelection.selectedContractorRateId = getCollectionContractorRate(item)?.id;
-        newSelection.estimatedHours = profile?.defaultEstimatedHours ?? (profile?.strategy === 'tiered' && profile.unit === 'hours' ? profile.includedUnits : item.estimatedHours);
+        newSelection.estimatedHours = getCollectionDefaultHours(item, profile);
         newSelection.estimatedHoursOverridden = false;
         newSelection.workingDays = 1;
       }

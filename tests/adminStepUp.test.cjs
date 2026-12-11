@@ -4,7 +4,7 @@ async function setup(){
  const state={subject:'admin',popup:0,fresh:0};
  const sdk={getUser:async()=>({sub:state.subject}),getTokenWithPopup:async options=>{state.popup++;state.options=options;return 'fresh-token';},getTokenSilently:async()=>{state.fresh++;throw new Error('Silent refresh must not replace the popup token');}};
  const {outputFiles}=await build({entryPoints:['src/services/security/adminStepUp.ts'],bundle:true,write:false,format:'iife',globalName:'stepup',plugins:[{name:'sdk',setup(b){b.onResolve({filter:/apiAuth$/},()=>({path:'sdk',namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:'export const getAuth0Client=()=>globalThis.sdk;'}));}}]});
- const ctx=vm.createContext({sdk,Headers,Response});vm.runInContext(outputFiles[0].text,ctx);return {...ctx.stepup,state,sdk};
+ const ctx=vm.createContext({sdk,Headers,Response,Error});vm.runInContext(outputFiles[0].text,ctx);return {...ctx.stepup,state,sdk};
 }
 const denial=()=>new Response(JSON.stringify({code:'ADMIN_STEP_UP_REQUIRED'}),{status:403});
 test('admin action waits for explicit verification, bypasses token cache and retries its original body once',async()=>{
@@ -43,4 +43,39 @@ test('verification failures have safe actionable messages',async()=>{
  assert.match(s.adminVerificationMessage({error:'popup_open_error'}),/Allow popups/);
  assert.match(s.adminVerificationMessage({error:'access_denied'}),/Auth0 denied/);
  assert(!s.adminVerificationMessage({error_description:'secret-token'}).includes('secret-token'));
+});
+
+test('a late Access Control denial shares cancellation and explicit retry can verify', async () => {
+ const s = await setup();
+ let cancel;
+ let prompts = 0;
+ const shown = new Promise(resolve => {
+  s.installAdminStepUpPresenter(() => {
+   prompts++;
+   return new Promise((_, reject) => {
+    cancel = () => reject(new Error('Verification cancelled.'));
+    resolve();
+   });
+  });
+ });
+ let sendLateDenial;
+ const lateDenial = new Promise(resolve => { sendLateDenial = resolve; });
+ const attempt = {};
+ const users = s.adminFetch('https://api.test/users', {}, async () => denial(), attempt);
+ const roles = s.adminFetch('https://api.test/roles', {}, () => lateDenial, attempt);
+ const cancelledUsers = assert.rejects(users, /Verification cancelled/);
+ const cancelledRoles = assert.rejects(roles, /Verification cancelled/);
+
+ await shown;
+ cancel();
+ await cancelledUsers;
+ sendLateDenial(denial());
+ await cancelledRoles;
+ assert.equal(prompts, 1);
+ assert.equal(s.state.popup, 0);
+
+ const error = await users.catch(error => error);
+ assert.equal(await error.retry(), 'fresh-token');
+ assert.equal(s.state.popup, 1);
+ assert.equal(prompts, 1);
 });

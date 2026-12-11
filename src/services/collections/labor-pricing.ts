@@ -2,6 +2,11 @@ import type { HourlyRate, LaborItem, PricingProfile } from '../inventory/labor/l
 import { laborMaterialSubtotal } from '../inventory/labor/materialPricing';
 import type { ItemSelection } from './collections.types';
 
+export function getCollectionDefaultHours(labor: LaborItem, profile?: PricingProfile) {
+  return labor.estimatedHours ?? profile?.defaultEstimatedHours
+    ?? (profile?.strategy === 'tiered' && profile.unit === 'hours' ? profile.includedUnits : undefined);
+}
+
 export interface LaborPricingResult {
   effectiveHours: number;
   workingDays: number;
@@ -43,11 +48,7 @@ export function calculateLaborPricing(
   if (!selectedProfile) errors.push(selection.selectedClientProfileId ? 'Selected client pricing profile no longer exists.' : 'Select a client pricing profile.');
   if (!selectedContractorRate) errors.push(selection.selectedContractorRateId ? 'Selected contractor rate no longer exists.' : 'Select a contractor hourly rate.');
 
-  const profileDefaultHours = selectedProfile?.defaultEstimatedHours
-    ?? (selectedProfile?.strategy === 'tiered' && selectedProfile.unit === 'hours' ? selectedProfile.includedUnits : undefined);
-  const effectiveHours = finiteNonNegative(
-    selection.estimatedHoursOverridden ? selection.estimatedHours : profileDefaultHours ?? labor.estimatedHours,
-  );
+  const effectiveHours = finiteNonNegative(selection.estimatedHours ?? getCollectionDefaultHours(labor, selectedProfile));
   const workerQuantity = finiteNonNegative(selection.quantity, 0);
   const workingDays = finiteNonNegative(selection.workingDays, 1) || 1;
   const employeeHours = workerQuantity * effectiveHours * workingDays;
@@ -111,9 +112,6 @@ export function calculateCollectionLaborPricing(labor: LaborItem, selection: Ite
     ...selection,
     selectedClientProfileId: profile?.id,
     selectedContractorRateId: contractorRate?.id,
-    estimatedHoursOverridden: selection.estimatedHoursOverridden ?? (
-      !profile && selection.estimatedHours != null
-    ),
   });
 
   if (profile) return pricing;

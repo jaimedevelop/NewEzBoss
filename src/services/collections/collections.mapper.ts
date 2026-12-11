@@ -223,7 +223,7 @@ const applyNestedDetail = (
       unitPrice: sel.unitPrice ?? undefined,
       rateType: sel.rateType ?? undefined,
       selectedRateId: sel.selectedRateId ?? undefined,
-      estimatedHours: sel.estimatedHours ?? undefined,
+      estimatedHours: sel.estimatedHours == null ? undefined : Number(sel.estimatedHours),
       selectedClientProfileId: sel.selectedClientProfileId != null ? String(sel.selectedClientProfileId) : undefined,
       selectedContractorRateId: sel.selectedContractorRateId != null ? String(sel.selectedContractorRateId) : undefined,
       estimatedHoursOverridden: sel.estimatedHoursOverridden ?? undefined,

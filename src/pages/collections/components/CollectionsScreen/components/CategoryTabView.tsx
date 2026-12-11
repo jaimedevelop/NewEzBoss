@@ -709,7 +709,7 @@ function renderTableCells(
             {profiles.length > 0 ? (
               <select aria-label="Client Pricing" value={pricing?.selectedProfile?.id ?? ''}
                 disabled={!selection?.isSelected}
-                onChange={e => hoursHandlers?.onLaborSelectionChange?.(item.id, { selectedClientProfileId: e.target.value, estimatedHoursOverridden: false })}
+                onChange={e => hoursHandlers?.onLaborSelectionChange?.(item.id, { selectedClientProfileId: e.target.value })}
                 className="max-w-40 rounded border border-gray-300 px-2 py-1 text-sm">
                 <option value="" disabled>Select pricing</option>
                 {profiles.map(profile => {

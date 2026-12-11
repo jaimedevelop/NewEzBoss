@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ShoppingCart, Plus, Filter } from 'lucide-react';
+import { ShoppingCart, Plus } from 'lucide-react';
 import { Alert } from '../../mainComponents/ui/Alert';
 import {
   subscribeToPurchaseOrders,
@@ -139,11 +139,6 @@ const Purchasing: React.FC = () => {
 
       {/* Filters */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Filter className="w-5 h-5 text-orange-600" />
-          <span className="text-sm font-medium text-gray-700">Filters</span>
-        </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Search */}
           <div>

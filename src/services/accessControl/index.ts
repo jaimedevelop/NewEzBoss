@@ -10,5 +10,5 @@ export type {
   UpdateRoleInput,
 } from './accessControl.types';
 
-export { getUsers, getRoles, getPages, getFeatures, getMyPermissions } from './accessControl.queries';
+export { getAccessControlData, getRoleConfiguration, getMyPermissions } from './accessControl.queries';
 export { updateUserRole, deleteUser, createRole, updateRole, deleteRole } from './accessControl.mutations';

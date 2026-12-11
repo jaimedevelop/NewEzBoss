@@ -1,3 +1,4 @@
+import { calculateCollectionLaborPricing } from '../../../../../services/collections/labor-pricing';
 import { EzBossLoader } from '../../../../../mainComponents/ui/EzBossLoader';
 // src/pages/collections/components/CollectionsScreen/components/SectionTabView.tsx
 import React, { useMemo, useState, useCallback } from 'react';
@@ -32,6 +33,7 @@ const SectionTabView: React.FC<SectionTabViewProps> = ({
     loadError,
     onToggleSelection,
     onQuantityChange,
+    onLaborHoursChange,
     filterState,
     onExpandSection,
 }) => {
@@ -286,7 +288,7 @@ const SectionTabView: React.FC<SectionTabViewProps> = ({
                                                         className="w-4 h-4 text-orange-600 rounded focus:ring-orange-500"
                                                     />
                                                 </td>
-                                                {renderTableCells(item, contentType, selections[item.id])}
+                                                {renderTableCells(item, contentType, selections[item.id], onLaborHoursChange)}
                                                 <td className="px-4 py-2">
                                                     {selections[item.id]?.isSelected ? (
                                                         <input
@@ -416,7 +418,8 @@ function renderTableHeaders(contentType: CollectionContentType) {
 function renderTableCells(
     item: any,
     contentType: CollectionContentType,
-    selection?: ItemSelection
+    selection?: ItemSelection,
+    onLaborHoursChange?: (itemId: string, hours: number) => void,
 ) {
     switch (contentType) {
         case 'products':
@@ -469,7 +472,10 @@ function renderTableCells(
                 </>
             );
 
-        case 'labor':
+        case 'labor': {
+            const hours = selection?.isSelected
+                ? calculateCollectionLaborPricing(item, selection).effectiveHours
+                : item.estimatedHours ?? 0;
             return (
                 <>
                     <td className="px-4 py-2">
@@ -484,13 +490,39 @@ function renderTableCells(
                                 item.hourlyRates?.length > 0 ? 'Hourly' : '-'}
                     </td>
                     <td className="px-4 py-2 text-sm text-gray-900">
-                        {`${(item.estimatedHours ?? 0)}h`}
+                        {selection?.isSelected && onLaborHoursChange ? (
+                            <input
+                                key={hours}
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                max={99999999.99}
+                                step="0.01"
+                                aria-label={`Estimated labor hours for ${item.name}`}
+                                defaultValue={hours}
+                                className="w-24 rounded border border-gray-300 px-2 py-1"
+                                onBlur={({ currentTarget }) => {
+                                    if (!currentTarget.value || !currentTarget.validity.valid) {
+                                        currentTarget.value = String(hours);
+                                    } else if (currentTarget.valueAsNumber !== hours) {
+                                        onLaborHoursChange(item.id, currentTarget.valueAsNumber);
+                                    }
+                                }}
+                                onKeyDown={event => {
+                                    if (event.key === 'Enter') {
+                                        event.preventDefault();
+                                        event.currentTarget.blur();
+                                    }
+                                }}
+                            />
+                        ) : `${hours}h`}
                     </td>
                     <td className="px-4 py-2 text-sm font-medium text-gray-900">
                         ${(item.flatRates?.[0]?.rate || item.hourlyRates?.[0]?.hourlyRate || selection?.unitPrice || 0).toFixed(2)}
                     </td>
                 </>
             );
+        }
 
         case 'tools':
         case 'equipment':

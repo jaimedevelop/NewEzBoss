@@ -4,7 +4,7 @@ import BusinessActionButton from '../../../../mainComponents/ui/BusinessActionBu
 import React, { useState, useEffect } from 'react';
 import { X, Clock, ListChecks, Info, TrendingUp } from 'lucide-react';
 import { LaborCreationProvider, useLaborCreation } from '../../../../contexts/LaborCreationContext';
-import { createLaborItem, updateLaborItem, LaborItem } from '../../../../services/inventory/labor';
+import { createLaborItem, updateLaborItem, LaborItem, LaborItemInput } from '../../../../services/inventory/labor';
 import { useAuthContext } from '../../../../contexts/AuthContext';
 import { Alert } from '../../../../mainComponents/ui/Alert';
 import GeneralTab from './laborModal/GeneralTab';
@@ -116,6 +116,10 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
     if (!formData.tradeId.trim()) newErrors.tradeId = 'Trade is required';
     if (!formData.sectionId.trim()) newErrors.sectionId = 'Section is required';
     if (!formData.categoryId.trim()) newErrors.categoryId = 'Category is required';
+    const hours = Number(formData.estimatedHours);
+    if (!Number.isFinite(hours) || hours < 0 || hours > 99999999.99) {
+      newErrors.estimatedHours = 'Enter a valid estimate between 0 and 99,999,999.99 hours';
+    }
     setValidationErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -140,7 +144,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
       const profiles = ((formData as any).pricingProfiles ?? []) as any[];
       const materials = ((formData as any).materialEntries ?? []) as any[];
 
-      const laborData: Partial<LaborItem> = {
+      const laborData: LaborItemInput = {
         name: formData.name.trim(),
         description: formData.description.trim(),
         tradeId: formData.tradeId.trim(),
@@ -150,9 +154,8 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
         categoryId: formData.categoryId.trim(),
         categoryName: formData.categoryName.trim(),
         isActive: formData.isActive,
-        // estimatedHours and flatRates are legacy fields — only preserved on edit, not written on create
+        estimatedHours: formData.estimatedHours === '' ? null : Number(formData.estimatedHours),
         ...(item?.id && {
-          estimatedHours: formData.estimatedHours ? (parseFloat(formData.estimatedHours) || undefined) : undefined,
           flatRates: formData.flatRates
             .filter(fr => fr.name && fr.rate)
             .map(fr => ({ id: fr.id, name: fr.name, rate: parseFloat(fr.rate) })),
@@ -166,7 +169,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
         pricingProfiles: profiles
           .filter((p: any) => p.name && p.baseRate)
           .map((p: any) => ({
-            id: p.id,
+            id: item?.pricingProfiles?.some(profile => profile.id === p.id) ? p.id : undefined,
             name: p.name,
             strategy: p.strategy,
             unit: p.unit || undefined,
@@ -175,6 +178,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
             includedUnits: p.includedUnits ? parseFloat(p.includedUnits) : undefined,
             overageRate: p.overageRate ? parseFloat(p.overageRate) : undefined,
             defaultEstimatedHours: p.defaultEstimatedHours ? parseFloat(p.defaultEstimatedHours) : undefined,
+            additionalCharges: item?.pricingProfiles?.find(profile => profile.id === p.id)?.additionalCharges,
             isDefault: p.isDefault,
           })),
         materialEntries: materials
@@ -198,6 +202,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
       if (result.success) {
         const savedItem: LaborItem = {
           ...laborData,
+          estimatedHours: laborData.estimatedHours ?? undefined,
           id: item?.id || result.data,
           userId: currentUser.uid
         } as LaborItem;
@@ -243,7 +248,8 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
     validationErrors.name ||
     validationErrors.tradeId ||
     validationErrors.sectionId ||
-    validationErrors.categoryId
+    validationErrors.categoryId ||
+    validationErrors.estimatedHours
   );
 
   return (
@@ -298,6 +304,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6">
           <div className="mb-6">{renderTabContent()}</div>
+          {validationErrors.estimatedHours && <Alert type="error">{validationErrors.estimatedHours}</Alert>}
 
           {!viewOnly && activeTab !== 'general' && Object.keys(validationErrors).length > 0 && (
             <div className="mb-6">

@@ -290,16 +290,14 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
     }
   };
 
-  const getEstimateDisplayName = (estimate: EstimateWithId) =>
-    estimate.estimateNumber ? `Estimate-${estimate.estimateState === 'invoice' ? estimate.invoiceNumber || 'Number pending' : estimate.estimateNumber}` : 'estimate';
-
   const handleDelete = (estimate: EstimateWithId, e: React.MouseEvent) => {
     e.stopPropagation();
     const estimateId = estimate.id;
-    const estimateDisplayName = getEstimateDisplayName(estimate);
+    const documentType = estimate.estimateState === 'invoice' ? 'Invoice' : 'Estimate';
     const estimateNumber = estimate.estimateState === 'invoice'
       ? estimate.invoiceNumber || estimate.estimateNumber
       : estimate.estimateNumber;
+    const estimateDisplayName = estimateNumber ? `${documentType} ${estimateNumber}` : documentType;
     const client = estimate.clientSnapshot;
     const clientName = estimate.customerName || client?.name || 'N/A';
     const billingCompany = client?.companyName;
@@ -310,7 +308,7 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
       ? createdDate.toLocaleDateString()
       : 'N/A';
     const confirmation = [
-      estimate.pointOfSale ? `Delete point-of-sale transaction ${estimateNumber || ''}?` : `Are you sure you wish to delete ${estimateNumber || 'this'} Estimate?`,
+      estimate.pointOfSale ? `Delete point-of-sale transaction ${estimateNumber || ''}?` : `Delete ${estimateDisplayName}?`,
       ...(estimate.pointOfSale ? ['The linked documents will move to Recently Deleted and the generated finance entry will be hidden.'] : []),
       '',
       `Client: ${clientName}`,
@@ -324,7 +322,8 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
       return;
     }
 
-    deleteEstimate(estimateId).then(() => {
+    deleteEstimate(estimateId).then((deleted) => {
+      if (!deleted) return;
       if (estimate.pointOfSale) {
         setNow(Date.now());
         void loadEstimates();
@@ -332,15 +331,15 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
         return;
       }
       setDeletingId(estimateId);
-      setAlert({ type: 'success', message: `Estimate ${estimateDisplayName} deleted successfully!` });
+      setAlert({ type: 'success', message: `${estimateDisplayName} moved to Recently Deleted.` });
     }).catch((error) => {
       console.error('Error deleting estimate:', error);
       const reason = error instanceof Error ? error.message : '';
       setAlert({
         type: 'error',
         message: reason
-          ? `Estimate ${estimateDisplayName} could not be deleted: ${reason}.`
-          : `Could not delete estimate ${estimateDisplayName}. It has been restored. Please try again.`,
+          ? `${estimateDisplayName} could not be deleted: ${reason}`
+          : `Could not delete ${estimateDisplayName}. Please try again.`,
       });
     });
   };
@@ -713,7 +712,7 @@ export const EstimatesList: React.FC<EstimatesListProps> = ({
                         <button
                           disabled={isRecentlyDeleted || !canPerform('delete:estimates')} onClick={(e) => handleDelete(estimate, e)}
                           className="text-gray-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed p-1 transition-colors"
-                          title="Delete estimate"
+                          title={estimate.estimateState === 'invoice' ? 'Delete invoice' : 'Delete estimate'}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

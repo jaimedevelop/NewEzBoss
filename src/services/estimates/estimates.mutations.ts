@@ -287,23 +287,28 @@ export const duplicateEstimate = async (estimateId: string): Promise<string> => 
 };
 
 /**
- * Delete an estimate and all its related records (cascaded delete)
+ * Archive an estimate, including linked documents for point-of-sale transactions.
  * @param estimateId - The ID of the estimate to delete
  */
-export const deleteEstimate = async (estimateId: string): Promise<void> => {
-  try {
-    console.log(`🗑️ [Delete Estimate] Starting deletion for estimate ${estimateId}`);
-
-    const existing = await estimatesApiRequest<ApiEstimateRow>(`/estimates/${encodeURIComponent(estimateId)}`);
-    if (existing.invoiceNumber || existing.issuedInvoiceId) throw new Error('Issued invoices and their source estimates cannot be deleted.');
-    // The API archives atomically and rejects estimates with purchasing history.
-    await estimatesApiRequest<void>(`/estimates/${estimateId}`, { method: 'DELETE' });
-
-    console.log(`✅ [Delete Estimate] Deletion complete for estimate ${estimateId}`);
-  } catch (error) {
-    console.error('Error deleting estimate:', error);
-    throw error;
+export const deleteEstimate = async (estimateId: string): Promise<boolean> => {
+  const path = `/estimates/${encodeURIComponent(estimateId)}`;
+  const existing = await estimatesApiRequest<ApiEstimateRow>(path);
+  let confirmation: string | undefined;
+  if (existing.pointOfSale || existing.estimateState === 'invoice' || existing.invoiceNumber != null || existing.issuedInvoiceId != null) {
+    const clientName = existing.customerName?.trim() || existing.clientSnapshot?.name?.trim();
+    const expected = clientName || 'DELETE';
+    const entered = window.prompt(clientName
+      ? `Type the client name “${clientName}” to confirm deletion.`
+      : 'This document has no client name. Type DELETE to confirm deletion.');
+    if (entered === null) return false;
+    confirmation = entered.trim();
+    if (confirmation !== expected) throw new Error('The confirmation did not match.');
   }
+  await estimatesApiRequest<void>(path, {
+    method: 'DELETE',
+    body: confirmation === undefined ? undefined : JSON.stringify({ confirmation }),
+  });
+  return true;
 };
 
 /**

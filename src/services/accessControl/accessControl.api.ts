@@ -1,4 +1,4 @@
-import { adminFetch } from '../security/adminStepUp';
+import { adminFetch, AdminVerificationRequired, type AdminVerificationAttempt } from '../security/adminStepUp';
 // src/services/accessControl/accessControl.api.ts
 
 const API_URL = import.meta.env.VITE_API_URL as string;
@@ -6,7 +6,8 @@ const API_URL = import.meta.env.VITE_API_URL as string;
 export async function apiRequest<T>(
   path: string,
   accessToken: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  attempt?: AdminVerificationAttempt
 ): Promise<T> {
   const response = await adminFetch(`${API_URL}${path}`, {
     ...options,
@@ -15,10 +16,13 @@ export async function apiRequest<T>(
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...options.headers,
     },
-  });
+  }, undefined, attempt);
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
+    if (response.status === 403 && body.code === 'ADMIN_STEP_UP_REQUIRED') {
+      throw new AdminVerificationRequired(body.error);
+    }
     throw new Error(body.error || `Request failed: ${response.status}`);
   }
 

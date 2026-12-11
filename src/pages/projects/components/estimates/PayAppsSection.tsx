@@ -49,9 +49,9 @@ export const PayAppsSection: React.FC<PayAppsSectionProps> = ({ projectId }) => 
 
     const handleDelete = async (estimateId: string, estimateNumber: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (window.confirm(`Are you sure you want to delete invoice ${estimateNumber}? This action cannot be undone.`)) {
+        if (window.confirm(`Are you sure you want to delete invoice ${estimateNumber}? It will stay in Recently Deleted for 30 days.`)) {
             try {
-                await deleteEstimate(estimateId);
+                if (!await deleteEstimate(estimateId)) return;
                 await loadInvoices();
                 setAlert({ type: 'success', message: 'Invoice deleted successfully!' });
             } catch (error) {

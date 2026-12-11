@@ -11,7 +11,9 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function toApiBody(laborData: Partial<LaborItem>) {
+export type LaborItemInput = Partial<Omit<LaborItem, 'estimatedHours'>> & { estimatedHours?: number | null };
+
+function toApiBody(laborData: LaborItemInput) {
   return {
     tradeId: laborData.tradeId ? Number(laborData.tradeId) : undefined,
     sectionId: laborData.sectionId ? Number(laborData.sectionId) : undefined,
@@ -22,6 +24,7 @@ function toApiBody(laborData: Partial<LaborItem>) {
     estimatedHours: laborData.estimatedHours,
     flatRates: laborData.flatRates?.map(r => ({ name: r.name, rate: r.rate })),
     pricingProfiles: laborData.pricingProfiles?.map(p => ({
+      id: p.id,
       name: p.name,
       strategy: p.strategy,
       unit: p.unit,
@@ -29,6 +32,8 @@ function toApiBody(laborData: Partial<LaborItem>) {
       minimumCharge: p.minimumCharge,
       includedUnits: p.includedUnits,
       overageRate: p.overageRate,
+      defaultEstimatedHours: p.defaultEstimatedHours,
+      additionalCharges: p.additionalCharges,
       isDefault: p.isDefault,
     })),
     materialEntries: laborData.materialEntries?.map(m => ({
@@ -38,6 +43,7 @@ function toApiBody(laborData: Partial<LaborItem>) {
       description: m.description,
     })),
     hourlyRates: laborData.hourlyRates?.map(r => ({
+      id: /^\d+$/.test(r.id) ? r.id : undefined,
       name: r.name,
       skillLevel: r.skillLevel,
       hourlyRate: r.hourlyRate,
@@ -50,7 +56,7 @@ function toApiBody(laborData: Partial<LaborItem>) {
  * Create a new labor item
  */
 export const createLaborItem = async (
-  laborData: Partial<LaborItem>,
+  laborData: LaborItemInput,
   _userId: string
 ): Promise<LaborResponse<string>> => {
   try {
@@ -70,7 +76,7 @@ export const createLaborItem = async (
  */
 export const updateLaborItem = async (
   laborId: string,
-  laborData: Partial<LaborItem>
+  laborData: LaborItemInput
 ): Promise<LaborResponse<void>> => {
   try {
     await inventoryApiRequest<LaborRow>(`/inventory/labor/${laborId}`, {

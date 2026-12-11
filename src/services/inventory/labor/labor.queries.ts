@@ -19,7 +19,7 @@ interface LaborRow {
   name: string;
   description: string | null;
   isActive: boolean;
-  estimatedHours: number | null;
+  estimatedHours: number | string | null;
   flatRates: LaborChildRow[];
   pricingProfiles: LaborChildRow[];
   materialEntries: LaborChildRow[];
@@ -75,7 +75,7 @@ function toLaborItem(
     categoryId: row.categoryId ? String(row.categoryId) : '',
     categoryName: row.categoryId ? maps.categoryNames.get(row.categoryId) ?? row.categoryName ?? '' : '',
     isActive: row.isActive,
-    estimatedHours: row.estimatedHours ?? undefined,
+    estimatedHours: row.estimatedHours == null ? undefined : Number(row.estimatedHours),
     flatRates: (row.flatRates ?? []).map(r => ({
       id: String(r.id),
       name: r.name,

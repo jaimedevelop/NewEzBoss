@@ -80,8 +80,8 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const handleDelete = () => {
     const confirmed = window.confirm(
       estimate.pointOfSale
-        ? 'Delete this point-of-sale transaction? Its linked documents will move to Recently Deleted and the generated finance entry will be hidden.'
-        : 'Are you sure you want to delete this estimate? This action cannot be undone.'
+        ? 'Delete this point-of-sale transaction? Its linked documents will move to Recently Deleted and the generated finance entry will be hidden. The documents will be permanently deleted after 30 days.'
+        : `Delete this ${estimate.estimateState === 'invoice' ? 'invoice' : 'estimate'}? It will stay in Recently Deleted for 30 days.`
     );
     if (confirmed && onDelete) {
       onDelete();

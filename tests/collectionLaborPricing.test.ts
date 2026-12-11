@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   calculateCollectionLaborPricing,
   getCollectionClientProfiles,
+  getCollectionDefaultHours,
 } from '../src/services/collections/labor-pricing';
 import type { ItemSelection } from '../src/services/collections/collections.types';
 import type { LaborItem } from '../src/services/inventory/labor/labor.types';
@@ -58,4 +59,21 @@ test('attached materials are charged once per client package across pricing stra
   }));
   assert.deepEqual(results.map(result => result.clientTotal), [340, 290, 415]);
   assert.deepEqual(results.map(result => result.contractorCost), [600, 600, 600]);
+});
+
+test('new collection rows start with the inventory estimate, and saved hours take precedence', () => {
+  const item = { ...labor, pricingProfiles: labor.pricingProfiles!.map(profile => ({
+    ...profile, defaultEstimatedHours: 6,
+  })) };
+  const tiered = { ...selection, selectedClientProfileId: 'tiered' };
+  assert.equal(getCollectionDefaultHours(item, item.pricingProfiles[1]), 3);
+  assert.equal(calculateCollectionLaborPricing(item, tiered).effectiveHours, 3);
+  assert.equal(calculateCollectionLaborPricing({ ...item, estimatedHours: 0 }, tiered).effectiveHours, 0);
+  assert.equal(calculateCollectionLaborPricing({ ...item, estimatedHours: undefined }, tiered).effectiveHours, 6);
+  assert.equal(calculateCollectionLaborPricing({ ...item, estimatedHours: 9 }, {
+    ...tiered, estimatedHours: 3,
+  }).effectiveHours, 3);
+  assert.equal(calculateCollectionLaborPricing(item, {
+    ...tiered, estimatedHours: 0, estimatedHoursOverridden: true,
+  }).effectiveHours, 0);
 });

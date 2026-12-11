@@ -49,9 +49,9 @@ export const ChangeOrdersSection: React.FC<ChangeOrdersSectionProps> = ({ projec
 
     const handleDelete = async (estimateId: string, estimateNumber: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (window.confirm(`Are you sure you want to delete change order ${estimateNumber}? This action cannot be undone.`)) {
+        if (window.confirm(`Are you sure you want to delete change order ${estimateNumber}? It will stay in Recently Deleted for 30 days.`)) {
             try {
-                await deleteEstimate(estimateId);
+                if (!await deleteEstimate(estimateId)) return;
                 await loadChangeOrders();
                 setAlert({ type: 'success', message: 'Change order deleted successfully!' });
             } catch (error) {

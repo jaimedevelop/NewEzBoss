@@ -233,6 +233,19 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({ disabled = false }) => {
             />
           </FormField>
 
+          <FormField label="Estimated Labor Hours">
+            <InputField
+              type="number"
+              aria-label="Estimated Labor Hours"
+              min={0}
+              max={99999999.99}
+              step="0.01"
+              value={formData.estimatedHours}
+              onChange={(e) => updateFormData('estimatedHours', e.target.value)}
+              disabled={disabled || isInitialLoading}
+            />
+          </FormField>
+
           <FormField label="Description">
             <textarea
               value={formData.description}

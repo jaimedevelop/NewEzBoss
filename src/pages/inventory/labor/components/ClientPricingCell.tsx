@@ -81,7 +81,7 @@ function PopoverContent({ item, profile }: { item: LaborItem; profile: PricingPr
                         <span className="text-sm font-semibold text-blue-800">{fmt(r.rate)}</span>
                     </div>
                 ))}
-                {item.estimatedHours && (
+                {item.estimatedHours != null && (
                     <div className="flex items-center justify-between text-xs text-gray-500 pt-1 border-t border-gray-100">
                         <span>Estimated Hours</span>
                         <span>{item.estimatedHours}h</span>

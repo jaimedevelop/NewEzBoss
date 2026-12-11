@@ -20,6 +20,7 @@ export {
 } from './labor.queries';
 
 // Mutations
+export type { LaborItemInput } from './labor.mutations';
 export {
   createLaborItem,
   updateLaborItem,
