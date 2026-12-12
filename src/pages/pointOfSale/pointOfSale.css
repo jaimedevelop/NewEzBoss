@@ -172,6 +172,9 @@
 .pos-receipt--58mm { --pos-receipt-width: 48mm; }
 .pos-receipt--80mm { --pos-receipt-width: 72mm; }
 
+.pos-receipt-measure[data-receipt-spacing="compact"] { --pos-receipt-section-gap: 0.75mm; }
+.pos-receipt-measure[data-receipt-spacing="roomy"] { --pos-receipt-section-gap: 2.5mm; }
+
 .pos-receipt-measure {
   box-sizing: border-box;
   width: var(--pos-receipt-width);
@@ -195,7 +198,7 @@
   }
 
   > :not(.no-print) ~ :not(.no-print) {
-    margin-top: 1.5mm;
+    margin-top: var(--pos-receipt-section-gap, 1.5mm);
   }
 
   :is(address, .text-sm) {

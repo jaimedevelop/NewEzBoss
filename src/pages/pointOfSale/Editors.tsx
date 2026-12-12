@@ -8,7 +8,7 @@ import type { HierarchyItemType, HierarchyLevel, HierarchyRow } from '../../serv
 import { inventoryLevels, inventoryTabs, searchInventory } from './inventorySearch';
 import type { CategoryFilters, InventorySelection } from './inventorySearch';
 import type { LaborItem } from '../../services/inventory/labor/labor.types';
-import { clientPrice, defaultReceiptSettings, money, receiptPapers, saleItemSource, toCents } from './register';
+import { clientPrice, defaultReceiptSettings, money, receiptPapers, receiptSectionSpacings, saleItemSource, toCents } from './register';
 import type { Charge, CheckoutMode, ReceiptSettings, RegisterSettings, SaleItem, SaleItemSource } from './register';
 
 import { customerEmailPattern, customerPhoneDigits } from '../../utils/customerContact';
@@ -395,6 +395,13 @@ export function SettingsEditor({ settings, error, onSave, onClose }: {
               {Object.entries(receiptPapers).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
+          {(receipt.paper === '58mm' || receipt.paper === '80mm') && <label className="block">
+            Printed section spacing
+            <select className={input} value={receipt.sectionSpacing ?? 'standard'}
+              onChange={event => setReceipt({ ...receipt, sectionSpacing: event.target.value as ReceiptSettings['sectionSpacing'] })}>
+              {Object.entries(receiptSectionSpacings).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>}
           <p className="font-normal text-slate-600">
             In the print dialog, match the paper size and use portrait, 100% scale, and none or minimum margins.
             Turn off browser headers and footers.

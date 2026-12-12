@@ -128,7 +128,7 @@ export default function ReceiptView({ order, transactionId, transaction, setting
   );
 
   const receipt = (
-    <main ref={receiptRef} className={`pos-receipt pos-receipt--${settings.paper}${transactionId ? ' pos-receipt--transaction' : ''} mx-auto max-w-lg space-y-4 rounded-xl border bg-white p-4 sm:p-6`}>
+    <main ref={receiptRef} data-receipt-spacing={settings.sectionSpacing} className={`pos-receipt pos-receipt--${settings.paper}${transactionId ? ' pos-receipt--transaction' : ''} mx-auto max-w-lg space-y-4 rounded-xl border bg-white p-4 sm:p-6`}>
       {!transactionId && controls}
       <header className="pos-receipt-heading">
         {logo && <img src={logo} alt={company ?? 'Company logo'} className="pos-receipt-logo" />}

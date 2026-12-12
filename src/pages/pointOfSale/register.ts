@@ -17,7 +17,13 @@ export const receiptPapers = {
   letter: 'Letter',
   a4: 'A4',
 } as const;
+export const receiptSectionSpacings = {
+  compact: 'Compact',
+  standard: 'Standard',
+  roomy: 'Roomy',
+} as const;
 export type ReceiptSettings = {
+  sectionSpacing?: keyof typeof receiptSectionSpacings;
   paper: keyof typeof receiptPapers;
   showLogo: boolean;
   showPayment: boolean;
