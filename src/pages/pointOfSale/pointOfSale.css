@@ -209,6 +209,14 @@
     text-align: center;
   }
 
+  :is(.pos-receipt-heading, .pos-receipt-total, address > p:first-child, .pos-receipt-items .font-semibold) {
+    font-weight: 700;
+  }
+
+  .pos-receipt-heading > p {
+    font-size: 12px;
+  }
+
   .pos-receipt-heading h1 {
     font-size: 11px;
     line-height: 1.25;
@@ -223,9 +231,9 @@
     gap: 1.5mm;
   }
 
-  :is(.pos-receipt-items, .pos-receipt-total) {
-    border-color: black;
-    border-style: dashed;
+  .pos-receipt-items {
+    border-block: 1px dashed black;
+    padding-block: 0.65mm;
   }
 
   .pos-receipt-items li {
@@ -238,8 +246,9 @@
   }
 
   .pos-receipt-total {
+    border-top: 1px dashed black;
     padding-top: 0.8mm;
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 
