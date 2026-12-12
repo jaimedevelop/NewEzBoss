@@ -1,7 +1,7 @@
+import PurchaseOrderAssociation from './PurchaseOrderAssociation';
 import BusinessActionButton from '../../../mainComponents/ui/BusinessActionButton';
 import React, { useState } from 'react';
-import { FileText, Calendar, DollarSign, Package, ExternalLink, Trash2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { FileText, Calendar, DollarSign, Package, Trash2 } from 'lucide-react';
 import { getPurchaseOrderById } from '../../../services/purchasing';
 import type { PurchaseOrderWithId } from '../../../services/purchasing';
 import PurchaseOrderStatusBadge from './PurchaseOrderStatusBadge';
@@ -20,7 +20,6 @@ const PurchaseOrdersList: React.FC<PurchaseOrdersListProps> = ({
   onEdit,
   initialPoId
 }) => {
-  const navigate = useNavigate();
   const [selectedPO, setSelectedPO] = useState<PurchaseOrderWithId | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -107,16 +106,7 @@ const PurchaseOrdersList: React.FC<PurchaseOrdersListProps> = ({
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    {po.estimateId || po.linkedProjectId ? <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(po.estimateId ? `/estimates/${po.estimateId}` : `/projects/${encodeURIComponent(po.linkedProjectId!)}`);
-                      }}
-                      className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 hover:underline"
-                    >
-                      {po.estimateId ? po.estimateNumber : po.projectName ?? 'Project'}
-                      <ExternalLink className="w-3 h-3" />
-                    </button> : <span className="text-sm text-gray-500">{po.workOrderId ? 'Work order' : 'Unlinked'}</span>}
+                    <PurchaseOrderAssociation order={po} />
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center gap-2 text-sm text-gray-500">

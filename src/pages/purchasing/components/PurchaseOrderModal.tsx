@@ -1,3 +1,4 @@
+import PurchaseOrderAssociation from './PurchaseOrderAssociation';
 import PurchaseOrderOwnership from './PurchaseOrderOwnership';
 import { useAuthContext } from '../../../contexts/AuthContext';
 import { addMissingPurchaseItems } from '../../../services/purchasing/purchasing.api';
@@ -5,8 +6,7 @@ import BusinessActionButton from '../../../mainComponents/ui/BusinessActionButto
 // src/pages/purchasing/components/PurchaseOrderModal.tsx
 
 import React, { useState } from 'react';
-import { X, ExternalLink, Truck, CheckCircle, XCircle, Edit2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { X, Truck, CheckCircle, XCircle, Edit2 } from 'lucide-react';
 import ModalPortal from '../../../mainComponents/ui/ModalPortal';
 import type { PurchaseOrderWithId } from '../../../services/purchasing';
 import { updatePOStatus, cancelPurchaseOrder, getPurchaseOrderById } from '../../../services/purchasing';
@@ -36,7 +36,6 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   onChanged,
   onDelete,
 }) => {
-  const navigate = useNavigate();
   const { canPerform } = useAuthContext();
   const [activeTab, setActiveTab] = useState<'items' | 'details' | 'shopping'>('items');
   const [showReceiveModal, setShowReceiveModal] = useState(false);
@@ -111,13 +110,7 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 <h2 className="text-2xl font-bold text-gray-900">{purchaseOrder.poNumber}</h2>
                 <PurchaseOrderStatusBadge status={purchaseOrder.status} />
               </div>
-              {purchaseOrder.estimateId || linkedProjectId ? <button
-                onClick={() => navigate(purchaseOrder.estimateId ? `/estimates/${purchaseOrder.estimateId}` : `/projects/${encodeURIComponent(linkedProjectId!)}`)}
-                className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 mt-1"
-              >
-                {purchaseOrder.estimateId ? `Estimate ${purchaseOrder.estimateNumber}` : purchaseOrder.projectName ?? 'Project'}
-                <ExternalLink className="w-3 h-3" />
-              </button> : <span className="text-sm text-gray-500">Unlinked</span>}
+              <PurchaseOrderAssociation order={purchaseOrder} projectId={linkedProjectId} onNavigate={onClose} />
             </div>
             <button
               onClick={onClose}

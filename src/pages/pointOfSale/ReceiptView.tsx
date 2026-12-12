@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { getEstimate } from '../../services/estimates';
@@ -73,23 +73,63 @@ export default function ReceiptView({ order, transactionId, transaction, setting
   const historicalPayment = legacyPayment?.sourceId === legacySourceId ? legacyPayment : undefined;
   const paymentMethod = transaction?.payment?.method ?? historicalPayment?.method;
   const preparing = (invoiceId && invoiceId !== readyInvoiceId) || (legacySourceId && !historicalPayment);
+  const receiptRef = useRef<HTMLElement>(null);
+  const paper = settings.paper;
+  useEffect(() => {
+    if (!order || (paper !== '58mm' && paper !== '80mm')) return;
+    let printReceipt: HTMLElement | undefined;
+    let pageStyle: HTMLStyleElement | undefined;
+    const cleanup = () => {
+      printReceipt?.remove();
+      pageStyle?.remove();
+    };
+    const prepareRoll = () => {
+      cleanup();
+      const receipt = receiptRef.current;
+      if (!receipt) return;
+
+      printReceipt = receipt.cloneNode(true) as HTMLElement;
+      printReceipt.classList.remove('pos-receipt--transaction', 'space-y-4');
+      printReceipt.classList.add('pos-receipt-measure');
+      printReceipt.querySelectorAll('.no-print').forEach(control => control.remove());
+      document.body.append(printReceipt);
+
+      // Include every line, the totals, and any optional footer in the roll length.
+      const heightMm = Math.ceil(printReceipt.getBoundingClientRect().height * 25.4 / 96) + 2;
+      pageStyle = document.createElement('style');
+      pageStyle.textContent = `@media print { @page pos-roll { size: ${paper} ${heightMm}mm; } }`;
+      document.head.append(pageStyle);
+    };
+    window.addEventListener('beforeprint', prepareRoll);
+    window.addEventListener('afterprint', cleanup);
+    return () => {
+      window.removeEventListener('beforeprint', prepareRoll);
+      window.removeEventListener('afterprint', cleanup);
+      cleanup();
+    };
+  }, [order, paper]);
+
   async function print() {
     const image = document.querySelector<HTMLImageElement>('.pos-receipt-logo');
     if (image) await image.decode().catch(() => undefined);
     window.print();
   }
 
-  return (
-    <main className={`pos-receipt pos-receipt--${settings.paper} mx-auto max-w-lg space-y-4 rounded-xl border bg-white p-4 sm:p-6`}>
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <Link className="secondary" to={transactionId ? '/point-of-sale#pos-history-heading' : '/point-of-sale'} replace>
-          {transactionId ? 'Back to history' : 'Back to register'}
-        </Link>
-        {order && <button type="button" className={primary} disabled={Boolean(preparing)} onClick={() => void print()}>
-          {preparing ? 'Preparing receipt…' : 'Print'}
-        </button>}
-        {order && <p className="w-full text-sm text-slate-600">Paper size: {receiptPapers[settings.paper]}</p>}
-      </div>
+  const controls = (
+    <div className="no-print flex flex-wrap items-center justify-between gap-3">
+      <Link className="secondary" to={transactionId ? '/point-of-sale#pos-history-heading' : '/point-of-sale'} replace>
+        {transactionId ? 'Back to history' : 'Back to register'}
+      </Link>
+      {order && <button type="button" className={primary} disabled={Boolean(preparing)} onClick={() => void print()}>
+        {preparing ? 'Preparing receipt…' : 'Print'}
+      </button>}
+      {order && <p className="w-full text-sm text-slate-600">Paper size: {receiptPapers[settings.paper]}</p>}
+    </div>
+  );
+
+  const receipt = (
+    <main ref={receiptRef} className={`pos-receipt pos-receipt--${settings.paper}${transactionId ? ' pos-receipt--transaction' : ''} mx-auto max-w-lg space-y-4 rounded-xl border bg-white p-4 sm:p-6`}>
+      {!transactionId && controls}
       <header className="pos-receipt-heading">
         {logo && <img src={logo} alt={company ?? 'Company logo'} className="pos-receipt-logo" />}
         {company && <p className="font-semibold">{company}</p>}
@@ -114,7 +154,7 @@ export default function ReceiptView({ order, transactionId, transaction, setting
         <dl className="pos-receipt-totals space-y-2 tabular-nums">
           <div className="pos-receipt-row"><dt>Subtotal</dt><dd>{formatAmount(order.subtotal)}</dd></div>
           <div className="pos-receipt-row"><dt>Tax ({order.taxRate}%)</dt><dd>{formatAmount(order.tax)}</dd></div>
-          <div className="pos-receipt-row border-t pt-2 font-bold"><dt>Total</dt><dd>{formatAmount(order.total)}</dd></div>
+          <div className="pos-receipt-row pos-receipt-total border-t pt-2 font-bold"><dt>Total</dt><dd>{formatAmount(order.total)}</dd></div>
           {settings.showPayment && paymentMethod && <div className="pos-receipt-row">
             <dt>Paid · {paymentMethod}</dt><dd>{formatAmount(historicalPayment?.amount ?? order.total)}</dd>
           </div>}
@@ -123,4 +163,11 @@ export default function ReceiptView({ order, transactionId, transaction, setting
       </> : <p role="status">This receipt is no longer available.</p>}
     </main>
   );
+
+  return transactionId ? (
+    <div className="pos-transaction-view">
+      {controls}
+      {receipt}
+    </div>
+  ) : receipt;
 }

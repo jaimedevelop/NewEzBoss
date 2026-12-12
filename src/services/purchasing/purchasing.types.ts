@@ -59,6 +59,7 @@ export interface PurchaseOrder {
 
   // Links
   projectId?: string | null;
+  projectNumber?: string | null;
   projectName?: string | null;
   linkedProjectId?: string | null;
   estimateId: string;               // Originating estimate
