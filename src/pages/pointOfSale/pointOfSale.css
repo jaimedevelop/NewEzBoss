@@ -252,6 +252,49 @@
   }
 }
 
+/* Give text-only thermal drivers a printable row at each section break.
+   Include the rows in the roll measurement as well as the printed copy. */
+.pos-receipt-measure.pos-receipt--58mm {
+  line-height: 1.45;
+
+  > .pos-receipt-items,
+  .pos-receipt-total {
+    border: 0;
+    padding-block: 0;
+  }
+
+  .pos-receipt-total {
+    row-gap: 0;
+  }
+
+  .pos-receipt-totals .pos-receipt-row {
+    display: block;
+  }
+
+  /* End on a full 32-column MPT-II rule so the last amount gets a line feed. */
+  .pos-receipt-totals::after {
+    content: "--------------------------------";
+    display: block;
+    font: 9px/1.5 monospace;
+    white-space: nowrap;
+    text-align: center;
+    padding-top: var(--pos-receipt-section-gap, 1.5mm);
+  }
+
+  > address::before,
+  .pos-receipt-items::before,
+  .pos-receipt-items::after,
+  .pos-receipt-total::before {
+    content: "----------------------------";
+    display: block;
+    grid-column: 1 / -1;
+    font: 10px/1 monospace;
+    text-align: center;
+    white-space: nowrap;
+    padding-block: var(--pos-receipt-section-gap, 1.5mm);
+  }
+}
+
 @media print {
   /* Use the printer stock when the browser cannot apply the measured roll size. */
   @page pos-roll {

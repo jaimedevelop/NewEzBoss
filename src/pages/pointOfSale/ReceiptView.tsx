@@ -92,6 +92,14 @@ export default function ReceiptView({ order, transactionId, transaction, setting
       printReceipt.classList.remove('pos-receipt--transaction', 'space-y-4');
       printReceipt.classList.add('pos-receipt-measure');
       printReceipt.querySelectorAll('.no-print').forEach(control => control.remove());
+      if (paper === '58mm') {
+        // The Windows text driver drops grid spacing between separate text runs.
+        printReceipt.querySelectorAll('.pos-receipt-totals .pos-receipt-row').forEach(row => {
+          const label = row.querySelector('dt')?.textContent;
+          const amount = row.querySelector('dd')?.textContent;
+          if (label && amount) row.textContent = label + ': ' + amount;
+        });
+      }
       document.body.append(printReceipt);
 
       // Include every line, the totals, and any optional footer in the roll length.
