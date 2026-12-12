@@ -8,8 +8,8 @@ import type { HierarchyItemType, HierarchyLevel, HierarchyRow } from '../../serv
 import { inventoryLevels, inventoryTabs, searchInventory } from './inventorySearch';
 import type { CategoryFilters, InventorySelection } from './inventorySearch';
 import type { LaborItem } from '../../services/inventory/labor/labor.types';
-import { clientPrice, money, saleItemSource, toCents } from './register';
-import type { Charge, CheckoutMode, RegisterSettings, SaleItem, SaleItemSource } from './register';
+import { clientPrice, defaultReceiptSettings, money, receiptPapers, saleItemSource, toCents } from './register';
+import type { Charge, CheckoutMode, ReceiptSettings, RegisterSettings, SaleItem, SaleItemSource } from './register';
 
 import { customerEmailPattern, customerPhoneDigits } from '../../utils/customerContact';
 import { formatPhoneNumber } from '../../utils/phoneNumber';
@@ -339,6 +339,7 @@ export function ItemEditor({ item, canImport, error, onSave, onClose }: {
 export function SettingsEditor({ settings, error, onSave, onClose }: {
   settings: RegisterSettings; error: string; onSave: (settings: RegisterSettings) => void; onClose: () => void;
 }) {
+  const [receipt, setReceipt] = useState(settings.receipt ?? defaultReceiptSettings);
   const [rate, setRate] = useState(String(settings.taxRate));
   const [productSalesPercentage, setProductSalesPercentage] = useState(settings.productSalesPercentage?.toString() ?? '');
   const [charges, setCharges] = useState(settings.charges.map(charge => ({ ...charge, amount: (charge.cents / 100).toFixed(2) })));
@@ -348,6 +349,7 @@ export function SettingsEditor({ settings, error, onSave, onClose }: {
     event.preventDefault();
     if (charges.some(charge => !charge.name.trim())) return;
     onSave({
+      receipt,
       taxRate: Number(rate),
       productSalesPercentage: productSalesPercentage === '' ? undefined : Number(productSalesPercentage),
       charges: charges.map(({ id, name, amount }) => ({ id, name: name.trim(), cents: toCents(Number(amount)) })),
@@ -384,6 +386,30 @@ export function SettingsEditor({ settings, error, onSave, onClose }: {
             onClick={() => setCharges(current => [...current, { id: crypto.randomUUID(), name: '', cents: 0, amount: '' }])}>
             <Plus size={16} /> Add charge
           </button>
+        </fieldset>
+        <fieldset className="space-y-2">
+          <legend className="font-semibold">Receipt printing</legend>
+          <label className="block">Receipt paper
+            <select className={input} value={receipt.paper}
+              onChange={event => setReceipt({ ...receipt, paper: event.target.value as ReceiptSettings['paper'] })}>
+              {Object.entries(receiptPapers).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <p className="font-normal text-slate-600">
+            In the print dialog, match the paper size and use portrait, 100% scale, and none or minimum margins.
+            Turn off browser headers and footers.
+          </p>
+          {([
+            ['showLogo', 'Include company logo'],
+            ['showPayment', 'Include payment details'],
+            ['showInvoiceQr', 'Include QR code when the invoice has a customer link'],
+          ] as const).map(([field, label]) => (
+            <label key={field} className="flex items-center gap-2">
+              <input type="checkbox" checked={receipt[field]}
+                onChange={event => setReceipt({ ...receipt, [field]: event.target.checked })} />
+              {label}
+            </label>
+          ))}
         </fieldset>
         {error && <p role="alert" className="text-red-800">{error}</p>}
         <button className={`${primary} w-full`}>Save settings</button>

@@ -72,7 +72,7 @@ const PurchaseOrdersList: React.FC<PurchaseOrdersListProps> = ({
                   P.O. Number
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Estimate
+                  Project / Estimate
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Date
@@ -107,16 +107,16 @@ const PurchaseOrdersList: React.FC<PurchaseOrdersListProps> = ({
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <button
+                    {po.estimateId || po.linkedProjectId ? <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/estimates/${po.estimateId}`);
+                        navigate(po.estimateId ? `/estimates/${po.estimateId}` : `/projects/${encodeURIComponent(po.linkedProjectId!)}`);
                       }}
                       className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 hover:underline"
                     >
-                      {po.estimateNumber}
+                      {po.estimateId ? po.estimateNumber : po.projectName ?? 'Project'}
                       <ExternalLink className="w-3 h-3" />
-                    </button>
+                    </button> : <span className="text-sm text-gray-500">{po.workOrderId ? 'Work order' : 'Unlinked'}</span>}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center gap-2 text-sm text-gray-500">

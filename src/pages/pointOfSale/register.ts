@@ -11,7 +11,24 @@ export type SaleItem = {
   inventoryProduct?: true;
 };
 export type Charge = { id: string; name: string; cents: number };
-export type RegisterSettings = { taxRate: number; productSalesPercentage?: number; charges: Charge[] };
+export const receiptPapers = {
+  '58mm': '58 mm',
+  '80mm': '80 mm',
+  letter: 'Letter',
+  a4: 'A4',
+} as const;
+export type ReceiptSettings = {
+  paper: keyof typeof receiptPapers;
+  showLogo: boolean;
+  showPayment: boolean;
+  showInvoiceQr: boolean;
+};
+export const defaultReceiptSettings: ReceiptSettings = {
+  paper: '58mm', showLogo: false, showPayment: false, showInvoiceQr: false,
+};
+export type RegisterSettings = {
+  taxRate: number; productSalesPercentage?: number; charges: Charge[]; receipt?: ReceiptSettings;
+};
 export type CartLine = SaleItem & { quantity: number; applyProductSalesPercentage?: boolean };
 export type CheckoutMode = 'save' | 'manual' | 'terminal';
 export type PendingSale = {
@@ -21,6 +38,7 @@ export type PendingSale = {
 };
 
 export type Transaction = Pick<PendingSale, 'requestId' | 'document'> & {
+  payment?: Pick<NonNullable<PendingSale['payment']>, 'method'>;
   sourceId?: string;
   invoiceId?: string;
 };

@@ -94,12 +94,13 @@ export default function ProjectPurchases({ projectId, orderId, revision = 0, shi
             ) : result === null ? <p role="status">Loading purchase orders…</p> : (
                 <>
                     {!result.rows.length && <p>No linked purchase orders on this page.</p>}
-                    <ul className="divide-y divide-gray-200">
-                        {result.rows.map(order => {
+                    <ul className={shipping ? "divide-y divide-gray-200" : "space-y-3"}>
+                        {result.rows.map((order, index) => {
                             const expanded = !collapsedOrders.has(order.id);
                             const panelId = `${detailsId}-${order.id}`;
+                            const cardColor = index % 2 === 0 ? 'border-orange-200 bg-orange-50' : 'border-sky-200 bg-sky-50';
                             return (
-                                <li key={order.id} className="space-y-2 py-3">
+                                <li key={order.id} className={`space-y-2 py-3 ${shipping ? '' : `rounded-xl border px-3 ${cardColor}`}`}>
                                     <div className="flex items-center justify-between gap-2">
                                         <OrderHeading order={order} />
                                         {shipping && <ShippingStatusPreview order={order} />}

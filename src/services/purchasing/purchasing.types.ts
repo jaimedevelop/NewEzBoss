@@ -58,6 +58,8 @@ export interface PurchaseOrder {
   poNumber: string;                 // Auto-generated (e.g., "PO-2026-001")
 
   // Links
+  projectId?: string | null;
+  projectName?: string | null;
   linkedProjectId?: string | null;
   estimateId: string;               // Originating estimate
   estimateNumber: string;           // For display

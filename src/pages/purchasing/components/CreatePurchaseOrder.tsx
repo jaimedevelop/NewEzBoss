@@ -1,3 +1,4 @@
+import { PurchaseOrderOwnershipPicker } from './PurchaseOrderOwnership';
 import { useAuthContext } from '../../../contexts/AuthContext';
 import BusinessActionButton from '../../../mainComponents/ui/BusinessActionButton';
 import { purchasingRequest } from '../../../services/purchasing/purchasing.api';
@@ -51,6 +52,7 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
   const [missingFeedback, setMissingFeedback] = useState<{ error: boolean; message: string }>();
 
   // Form State
+  const [projectTarget, setProjectTarget] = useState<Parameters<typeof PurchaseOrderOwnershipPicker>[0]['value']>();
   const [selectedEstimateId, setSelectedEstimateId] = useState<string>(editPO?.estimateId || '');
   const [orderDate, setOrderDate] = useState(editPO?.orderDate || new Date().toISOString().split('T')[0]);
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState(editPO?.expectedDeliveryDate || '');
@@ -241,6 +243,7 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
       const poData: Partial<PurchaseOrderData> = {
         version: editPO?.version,
         estimateId: selectedEstimateId || '',
+        projectId: selectedEstimateId ? undefined : projectId ?? projectTarget?.id,
         estimateNumber: selectedEstimate?.estimateNumber || (editPO?.estimateNumber || 'Manual'),
         customerName: selectedEstimate?.customerName || (editPO?.customerName || 'Manual Customer'),
         status: (editPO && !hasAddedItems) ? editPO.status : 'pending',
@@ -314,7 +317,10 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
               </h3>
             </div>
             <div className="p-6 space-y-4">
-              {/* Estimate Selection */}
+              {!editPO && !projectId && canPerform("read:projects") && (
+                <PurchaseOrderOwnershipPicker projectsOnly value={projectTarget}
+                  onChange={target => { setProjectTarget(target); if (target) setSelectedEstimateId(''); }} />
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Link to Estimate (Optional)
@@ -324,7 +330,7 @@ const CreatePurchaseOrder: React.FC<CreatePurchaseOrderProps> = ({ onBack, onSuc
                   <select
                     disabled={!!editPO || addingMissing || !canPerform("read:estimates")}
                     value={selectedEstimateId}
-                    onChange={(e) => { setSelectedEstimateId(e.target.value); setMissingFeedback(undefined); }}
+                    onChange={(e) => { setSelectedEstimateId(e.target.value); if (e.target.value) setProjectTarget(undefined); setMissingFeedback(undefined); }}
                     className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 appearance-none bg-white"
                   >
                     <option value="">No Estimate linked</option>

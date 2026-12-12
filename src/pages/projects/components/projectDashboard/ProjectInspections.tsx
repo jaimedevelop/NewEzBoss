@@ -143,7 +143,7 @@ export default function ProjectInspections({ projectId, canWrite }: { projectId:
                             <div role="group" aria-label="Inspection type" className="grid gap-2 sm:grid-cols-2">
                                 {(['previous', 'upcoming'] as const).map(type => (
                                     <button type="button" key={type} aria-pressed={draft.inspectionType === type}
-                                        className={`${draft.inspectionType === type ? primary : secondary} min-h-12`}
+                                        className={`${draft.inspectionType === type ? primaryActionClass : secondary} min-h-12`}
                                         onClick={() => setDraft({ ...draft, inspectionType: type })}>{labels[type]}</button>
                                 ))}
                             </div>
@@ -207,7 +207,7 @@ export function ProjectPunchList({ projectId, canWrite }: { projectId: string; c
     return <InspectionEntries path={`/projects/${encodeURIComponent(projectId)}/punch-list/notes`} punch canWrite={canWrite} />;
 }
 
-const entryCard = 'space-y-2 rounded-lg border bg-white p-4 break-words';
+const entryCell = 'border-b border-r border-gray-100 px-3 py-2 align-top';
 const itemHeading = 'flex items-center gap-2 font-semibold';
 const itemField = 'w-full min-w-0 rounded-lg border border-gray-300 p-2 font-normal';
 
@@ -287,7 +287,7 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
                 {(!punch || !onBack) && <button className={punch ? secondary : primaryActionClass}
                     onClick={() => setDraft({ id: crypto.randomUUID(), text: '', name: '', location: '', item: false })}>Add Update Note</button>}
             </div>}
-            {draft && canWrite && <form className={draft.item ? entryCard : 'space-y-2'} onSubmit={event => { event.preventDefault(); void save(); }}>
+            {draft && canWrite && <form className="space-y-2" onSubmit={event => { event.preventDefault(); void save(); }}>
                 {draft.item ? <>
                     <div className={itemHeading}>
                         <input type="checkbox" disabled aria-hidden="true" className="shrink-0" />
@@ -328,21 +328,42 @@ function InspectionEntries({ path, punch, canWrite, onBack }: { path: string; pu
                     <button type="button" className={secondary} disabled={saving} onClick={() => { setDraft(undefined); setError(''); }}>Cancel</button>
                 </div>
             </form>}
-            {rows?.map(entry => <article key={entry.id} className={entryCard}>
-                {entry.completed !== undefined && <label className={itemHeading}>
-                    <input type="checkbox" className="shrink-0" checked={pendingStatus[entry.id] ?? entry.completed}
-                        disabled={!canWrite || entry.id in pendingStatus} onChange={event => void setCompleted(entry, event.target.checked)} />
-                    <span className={(pendingStatus[entry.id] ?? entry.completed) ? 'line-through' : ''}>{itemTitle(entry)}</span>
-                </label>}
-                {entry.location && <p><strong>Location:</strong> {entry.location}</p>}
-                {(entry.name || entry.completed === undefined) && <p className="whitespace-pre-wrap">{entry.completed !== undefined && <strong>Reason: </strong>}{entry.text}</p>}
-                {punch && entry.completed === undefined && <>
-                    <time dateTime={entry.createdAt} className="block text-sm text-gray-600">
-                        {new Date(entry.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-                    </time>
-                    {!!entry.punchItemNumbers?.length && <p className="text-sm"><strong>Punch-list items:</strong> {entry.punchItemNumbers.map(formatItemNumber).join(', ')}</p>}
-                </>}
-            </article>)}
+            {!!rows?.length && <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+                <table className="w-full min-w-[20rem] table-fixed border-collapse text-left text-sm" aria-label={punch ? 'Punch-list entries' : 'Update notes'}>
+                    {punch && <thead className="bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-600">
+                        <tr>
+                            <th scope="col" className={`${entryCell} w-2/5`}>Name</th>
+                            <th scope="col" className={`${entryCell} w-1/4`}>Location</th>
+                            <th scope="col" className={entryCell}>Reason</th>
+                        </tr>
+                    </thead>}
+                    <tbody>{rows.map(entry => entry.completed !== undefined ? (
+                        <tr key={entry.id} className="break-words">
+                            <td className={entryCell}>
+                                <label className={itemHeading}>
+                                    <input type="checkbox" className="shrink-0" checked={pendingStatus[entry.id] ?? entry.completed}
+                                        disabled={!canWrite || entry.id in pendingStatus} onChange={event => void setCompleted(entry, event.target.checked)} />
+                                    <span className={`min-w-0 ${(pendingStatus[entry.id] ?? entry.completed) ? 'line-through' : ''}`}>{itemTitle(entry)}</span>
+                                </label>
+                            </td>
+                            <td className={entryCell}>{entry.location || '—'}</td>
+                            <td className={`${entryCell} whitespace-pre-wrap`}>{entry.name ? entry.text : '—'}</td>
+                        </tr>
+                    ) : (
+                        <tr key={entry.id} className="break-words bg-orange-50 text-orange-950">
+                            <td colSpan={punch ? 3 : 1} className={entryCell}>
+                                {punch && <div className="text-xs font-semibold text-orange-800">
+                                    Update note · <time dateTime={entry.createdAt}>
+                                        {new Date(entry.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                                    </time>
+                                </div>}
+                                <p className="whitespace-pre-wrap">{entry.text}</p>
+                                {!!entry.punchItemNumbers?.length && <p className="text-xs"><strong>Punch-list items:</strong> {entry.punchItemNumbers.map(formatItemNumber).join(', ')}</p>}
+                            </td>
+                        </tr>
+                    ))}</tbody>
+                </table>
+            </div>}
         </section>
     );
 }

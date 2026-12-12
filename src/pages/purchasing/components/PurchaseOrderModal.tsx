@@ -1,3 +1,5 @@
+import PurchaseOrderOwnership from './PurchaseOrderOwnership';
+import { useAuthContext } from '../../../contexts/AuthContext';
 import { addMissingPurchaseItems } from '../../../services/purchasing/purchasing.api';
 import BusinessActionButton from '../../../mainComponents/ui/BusinessActionButton';
 // src/pages/purchasing/components/PurchaseOrderModal.tsx
@@ -35,6 +37,7 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   onDelete,
 }) => {
   const navigate = useNavigate();
+  const { canPerform } = useAuthContext();
   const [activeTab, setActiveTab] = useState<'items' | 'details' | 'shopping'>('items');
   const [showReceiveModal, setShowReceiveModal] = useState(false);
   const [purchaseOrder, setPurchaseOrder] = useState(initialPO);
@@ -108,13 +111,13 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 <h2 className="text-2xl font-bold text-gray-900">{purchaseOrder.poNumber}</h2>
                 <PurchaseOrderStatusBadge status={purchaseOrder.status} />
               </div>
-              <button
-                onClick={() => navigate(`/estimates/${purchaseOrder.estimateId}`)}
+              {purchaseOrder.estimateId || linkedProjectId ? <button
+                onClick={() => navigate(purchaseOrder.estimateId ? `/estimates/${purchaseOrder.estimateId}` : `/projects/${encodeURIComponent(linkedProjectId!)}`)}
                 className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 mt-1"
               >
-                From Estimate {purchaseOrder.estimateNumber}
+                {purchaseOrder.estimateId ? `Estimate ${purchaseOrder.estimateNumber}` : purchaseOrder.projectName ?? 'Project'}
                 <ExternalLink className="w-3 h-3" />
-              </button>
+              </button> : <span className="text-sm text-gray-500">Unlinked</span>}
             </div>
             <button
               onClick={onClose}
@@ -123,6 +126,10 @@ const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
               <X className="w-5 h-5 text-gray-500" />
             </button>
           </div>
+          {!readOnly && !linkedProjectId && !purchaseOrder.estimateId && !purchaseOrder.workOrderId &&
+            canPerform("write:purchasing") && (canPerform("read:projects") || canPerform("read:estimates")) &&
+            <PurchaseOrderOwnership order={purchaseOrder} onSaved={refreshPOData} />}
+
 
           {/* Tabs */}
           <div className="flex gap-4 px-6 pt-4 border-b border-gray-200">

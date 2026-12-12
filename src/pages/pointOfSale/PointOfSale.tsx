@@ -3,6 +3,7 @@ import { CreditCard, Eye, FileText, Minus, Pencil, Plus, Printer, Receipt, Save,
 import { Link, useLocation } from 'react-router-dom';
 import { useAuthContext } from '../../contexts/AuthContext';
 import VariableHeader from '../../mainComponents/ui/VariableHeader';
+import ReceiptView from './ReceiptView';
 import { CheckoutEditor, ItemEditor, SettingsEditor, iconButton, primary } from './Editors';
 import { calculateOrder, completeSale, isProductSalesEligible, money, orderDocument, prepareSale, productSalesLabel, readRegister, registerKey, saleItemSource } from './register';
 import type { CartLine, CheckoutMode, PendingSale, SavedRegister, SaleItem, Transaction } from './register';
@@ -29,7 +30,7 @@ function Register({ storageKey }: { storageKey: string }) {
   const [checkout, setCheckout] = useState<CheckoutMode>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [receipt, setReceipt] = useState(false);
+  const [completedSaleId, setCompletedSaleId] = useState<string>();
   const inFlight = useRef(false);
   const { slots, settings, pending, transactions = [] } = saved;
   useEffect(() => {
@@ -80,7 +81,7 @@ function Register({ storageKey }: { storageKey: string }) {
   };
 
   const addItem = (item: SaleItem) => {
-    setReceipt(false);
+    setCompletedSaleId(undefined);
     setCart(current => {
       const match = current.find(row => row.id === item.id && row.title === item.title &&
         row.description === item.description && row.cents === item.cents && saleItemSource(row) === saleItemSource(item));
@@ -101,9 +102,15 @@ function Register({ storageKey }: { storageKey: string }) {
     setError('');
     try {
       const result = await completeSale(sale);
-      if (persist({ pending: undefined }, { requestId: sale.requestId, document: sale.document, ...result })) {
+      const transaction = {
+        ...result,
+        requestId: sale.requestId,
+        document: sale.document,
+        payment: sale.payment && { method: sale.payment.method },
+      };
+      if (persist({ pending: undefined }, transaction)) {
         setCart([]);
-        setReceipt(true);
+        setCompletedSaleId(sale.requestId);
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to complete the sale.');
@@ -137,42 +144,9 @@ function Register({ storageKey }: { storageKey: string }) {
   const receiptParams = new URLSearchParams(location.search);
   const transactionId = receiptParams.get('transaction');
   if (transactionId || receiptParams.has('receipt')) {
-    const order = transactionId
-      ? transactions.find(transaction => transaction.requestId === transactionId)?.document
-      : (location.state?.order as PendingSale['document'] | undefined);
-    return (
-      <main className="pos-receipt mx-auto max-w-lg space-y-4 rounded-xl border bg-white p-4 sm:p-6">
-        <div className="flex items-center justify-between gap-3 print:hidden">
-          <Link className="secondary" to={transactionId ? '/point-of-sale#pos-history-heading' : '/point-of-sale'} replace>
-            {transactionId ? 'Back to history' : 'Back to register'}
-          </Link>
-          {order && <button type="button" className={primary} onClick={() => window.print()}>Print</button>}
-        </div>
-        <h1 className="text-xl font-bold">{transactionId ? 'Transaction Receipt' : 'Current Order Receipt'}</h1>
-        {order ? <>
-          {transactionId && <address className="break-words text-sm not-italic">
-            <p className="font-semibold">{order.customerName}</p>
-            {order.customerPhone && <p>{order.customerPhone}</p>}
-            {order.customerEmail && <p>{order.customerEmail}</p>}
-          </address>}
-          <ul className="divide-y border-y">
-            {order.lineItems.map(line => <li key={line.id} className="flex justify-between gap-3 py-2">
-              <div className="min-w-0 break-words">
-                <p className="font-semibold">{line.name}</p>
-                {line.description && <p className="text-sm">{line.description}</p>}
-                <p className="text-sm">{line.quantity} × {money(Math.round(line.unitPrice * 100))}</p>
-              </div>
-              <span>{money(Math.round(line.total * 100))}</span>
-            </li>)}
-          </ul>
-          <dl className="space-y-2 tabular-nums">
-            <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(Math.round(order.subtotal * 100))}</dd></div>
-            <div className="flex justify-between"><dt>Tax ({order.taxRate}%)</dt><dd>{money(Math.round(order.tax * 100))}</dd></div>
-            <div className="flex justify-between border-t pt-2 font-bold"><dt>Total</dt><dd>{money(Math.round(order.total * 100))}</dd></div>
-          </dl>
-        </> : <p role="status">This receipt is no longer available.</p>}
-      </main>
-    );
+    const transaction = transactions.find(row => row.requestId === transactionId);
+    return <ReceiptView key={transactionId ?? 'current'} transactionId={transactionId} transaction={transaction} settings={settings.receipt}
+      order={transactionId ? transaction?.document : location.state?.order} />;
   }
 
   return (
@@ -278,8 +252,10 @@ function Register({ storageKey }: { storageKey: string }) {
             </div>
           </>}
           {error && <p role="alert" className="mx-4 mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-          {receipt && <p role="status" className="mx-4 mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
-            Sale saved.
+          {completedSaleId && <p role="status" className="mx-4 mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+            Sale saved. <Link className="font-semibold underline" to={`?transaction=${encodeURIComponent(completedSaleId)}`}>
+              Print receipt
+            </Link>
           </p>}
         </aside>
       </div>

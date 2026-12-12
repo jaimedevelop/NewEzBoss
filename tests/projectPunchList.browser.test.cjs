@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { build } = require('esbuild');
 const { chromium } = require('playwright');
+const postcss = require('postcss');
+const tailwindcss = require('tailwindcss');
 
 test('project punch-list checks immediately and rolls back only the failed item', async () => {
   const { outputFiles: [bundle] } = await build({
@@ -18,7 +20,8 @@ test('project punch-list checks immediately and rolls back only the failed item'
         builder.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: `
           const rows = [
             { id: 'one', text: 'Label panel', completed: false },
-            { id: 'two', text: 'Install trim', completed: false },
+            { id: 'two', name: 'Install trim', location: 'Lobby', text: 'Cover the exposed edge', completed: false },
+            { id: 'note', text: 'Trim arrived', createdAt: '2026-12-12T18:00:00Z', punchItemNumbers: [2] },
           ];
           window.saves = {};
           export async function clientsApiRequest(path, options) {
@@ -36,6 +39,7 @@ test('project punch-list checks immediately and rolls back only the failed item'
       },
     }],
   });
+  const { css } = await postcss([tailwindcss()]).process('@tailwind base; @tailwind utilities;', { from: undefined });
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     for (const options of [
@@ -44,7 +48,18 @@ test('project punch-list checks immediately and rolls back only the failed item'
     ]) {
       const page = await browser.newPage(options);
       await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div>');
+      await page.addStyleTag({ content: css });
       await page.addScriptTag({ content: bundle.text });
+      const table = page.getByRole('table', { name: 'Punch-list entries' });
+      await table.waitFor();
+      assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['Name', 'Location', 'Reason']);
+      assert.deepEqual(await table.getByRole('row').filter({ hasText: 'Install trim' }).getByRole('cell').allTextContents(),
+        ['Install trim', 'Lobby', 'Cover the exposed edge']);
+      const note = table.getByRole('row').filter({ hasText: 'Trim arrived' });
+      assert.equal(await note.evaluate(row => getComputedStyle(row).backgroundColor), 'rgb(255, 247, 237)');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), options.viewport.width);
+      assert.equal(await note.getByRole('cell').getAttribute('colspan'), '3');
+      assert.match(await note.innerText(), /Punch-list items: 002/);
       const first = page.getByRole('checkbox', { name: 'Label panel' });
       const second = page.getByRole('checkbox', { name: 'Install trim' });
       const interact = checkbox => options.hasTouch ? checkbox.tap() : checkbox.click();

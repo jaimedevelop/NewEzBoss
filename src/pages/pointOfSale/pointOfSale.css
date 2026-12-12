@@ -57,21 +57,124 @@
   align-items: center;
 }
 
+.pos-receipt-logo {
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: 4rem;
+  object-fit: contain;
+}
+
+.pos-receipt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.pos-receipt-row > :last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pos-receipt-qr img {
+  width: 32mm;
+  max-width: 100%;
+}
+
 @media print {
-  body:has(.pos-receipt) :not(:has(.pos-receipt), .pos-receipt, .pos-receipt *) {
+  /* Roll length and width come from the selected printer stock. */
+  @page pos-roll {
+    size: auto;
+    margin: 0;
+  }
+
+  @page pos-letter {
+    size: letter portrait;
+    margin: 6mm;
+  }
+
+  @page pos-a4 {
+    size: A4 portrait;
+    margin: 6mm;
+  }
+
+  body:has(.pos-receipt) :not(:has(.pos-receipt), .pos-receipt, .pos-receipt *),
+  .pos-receipt .no-print {
     display: none !important;
   }
 
+  html:has(.pos-receipt),
   body:has(.pos-receipt),
   body :has(.pos-receipt) {
     display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
     height: auto !important;
+    min-height: 0 !important;
     overflow: visible !important;
+    margin: 0 !important;
     padding: 0 !important;
+    background: white !important;
   }
 
   .pos-receipt {
-    max-width: none;
+    width: 100%;
+    max-width: 100%;
+    padding: 0;
     border: 0;
+    border-radius: 0;
+    color: black;
+    overflow-wrap: anywhere;
+  }
+
+  .pos-receipt--letter { page: pos-letter; }
+  .pos-receipt--a4 { page: pos-a4; }
+
+  .pos-receipt--58mm,
+  .pos-receipt--80mm {
+    page: pos-roll;
+    width: var(--pos-receipt-width);
+    font: 10px/1.35 monospace;
+  }
+
+  .pos-receipt--58mm { --pos-receipt-width: 48mm; }
+  .pos-receipt--80mm { --pos-receipt-width: 72mm; }
+
+  .pos-receipt--58mm > :not(.no-print),
+  .pos-receipt--80mm > :not(.no-print) {
+    margin-block: 0 2mm;
+  }
+
+  .pos-receipt--58mm :is(address, .text-sm),
+  .pos-receipt--80mm :is(address, .text-sm) {
+    font: inherit;
+  }
+
+  :is(.pos-receipt--58mm, .pos-receipt--80mm) h1 {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  :is(.pos-receipt--58mm, .pos-receipt--80mm) .pos-receipt-heading {
+    text-align: center;
+  }
+
+  :is(.pos-receipt--58mm, .pos-receipt--80mm) .pos-receipt-logo {
+    margin-inline: auto;
+    max-height: 14mm;
+  }
+
+  :is(.pos-receipt--58mm, .pos-receipt--80mm) .pos-receipt-row {
+    gap: 2mm;
+  }
+
+  :is(.pos-receipt--58mm, .pos-receipt--80mm) .pos-receipt-items li {
+    padding-block: 1mm;
+  }
+
+  .pos-receipt :is(.pos-receipt-heading, address, li, .pos-receipt-totals, figure) {
+    break-inside: avoid;
   }
 }

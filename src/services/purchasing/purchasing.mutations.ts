@@ -3,7 +3,7 @@ import { purchasingRequest, fromApi, draftInput, retryKey, changed, type Databas
 import type { PurchaseOrder, PurchaseOrderData, PurchaseOrderStatus, ReceiveItemData } from './purchasing.types';
 export const generatePONumber = async (): Promise<string> => { throw new Error('PO numbers are allocated by the server when saved'); };
 export async function createPurchaseOrder(data: PurchaseOrderData): Promise<DatabaseResult<string>> {
-  const body = { ...draftInput(data), estimateId: data.estimateId || null };
+  const body = { ...draftInput(data), estimateId: data.estimateId || null, projectId: data.projectId || null };
   const key = retryKey('create', body);
   try {
     const result = await purchasingRequest<any>('/purchase-orders', { method: 'POST', body: JSON.stringify({ ...body, idempotencyKey: key.value }) });
