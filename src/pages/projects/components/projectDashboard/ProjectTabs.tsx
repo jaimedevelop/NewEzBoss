@@ -1,6 +1,6 @@
 // src/pages/projects/components/projectDashboard/ProjectTabs.tsx
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
     ClipboardList,
     ListChecks,
@@ -51,11 +51,36 @@ export function projectTab(value: string | null): TabType {
 }
 
 const ProjectTabs: React.FC<ProjectTabsProps> = ({ activeTab, onTabChange }) => {
+    const tabBarRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const tabBar = tabBarRef.current;
+        if (!tabBar) return;
+
+        const scrollTabs = (event: WheelEvent) => {
+            const { deltaMode, deltaX, deltaY } = event;
+            if (event.ctrlKey || event.shiftKey || Math.abs(deltaX) >= Math.abs(deltaY)) return;
+
+            const maxScroll = tabBar.scrollWidth - tabBar.clientWidth;
+            const currentScroll = tabBar.scrollLeft;
+            if (maxScroll <= 0 || (deltaY < 0 && currentScroll <= 0)
+                || (deltaY > 0 && currentScroll >= maxScroll - 1)) return;
+
+            // Wheel deltas can be reported in pixels, lines, or pages.
+            const scale = deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+                : deltaMode === WheelEvent.DOM_DELTA_PAGE ? tabBar.clientWidth : 1;
+            event.preventDefault();
+            tabBar.scrollLeft += deltaY * scale;
+        };
+
+        tabBar.addEventListener('wheel', scrollTabs, { passive: false });
+        return () => tabBar.removeEventListener('wheel', scrollTabs);
+    }, []);
 
     return (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
             {/* Tab Navigation */}
-            <div className="border-b border-gray-200 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div ref={tabBarRef} className="border-b border-gray-200 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <div className="flex" role="group" aria-label="Project sections">
                     {tabs.map((tab) => {
                         const Icon = tab.icon;

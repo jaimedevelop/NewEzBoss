@@ -92,18 +92,34 @@ function ClaimsWorkspace({ jobId, canCreate, openJob }: {
           {error ? <div role="alert" className="text-sm text-red-700">{error} <button onClick={() => setRetry(value => value + 1)} className="underline">Retry</button></div>
             : loading ? <p role="status" className="text-sm text-gray-600">Loading jobs…</p>
               : rows.length === 0 ? <p className="text-sm text-gray-600">{picking ? 'No active estimates match.' : query ? 'No matching claim histories.' : 'No claims yet.'}</p>
-                : <ul className="space-y-3">
-                  {rows.map(row => <li key={row.jobId}>
-                    <button className="w-full break-words rounded-lg border border-gray-200 bg-white p-4 text-left hover:border-orange-500"
-                      onClick={() => picking ? setEstimate(row) : openJob(row.jobId)}>
-                      <span className="block font-semibold">{claimJobTitle(row)}</span>
-                      <span className="block text-sm text-gray-600">{claimJobDetails(row)}</span>
-                      {row.lastClaimAt && <span className="mt-1 block text-sm text-gray-600">
-                        {row.claimCount} {row.claimCount === 1 ? 'callback' : 'callbacks'} · Last logged {new Date(row.lastClaimAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
-                      </span>}
-                    </button>
-                  </li>)}
-                </ul>}
+                : <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+                  <table aria-label={picking ? 'Estimates for a new claim' : 'Claim histories'}
+                    className={`w-full table-fixed border-collapse text-left text-sm ${picking ? 'min-w-[20rem]' : 'min-w-[32rem]'}`}>
+                    <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-600">
+                      <tr>
+                        {(picking ? ['Job', 'Details'] : ['Job', 'Details', 'Callbacks', 'Last logged']).map(label =>
+                          <th key={label} scope="col" style={{ width: label === 'Last logged' ? 112 : label === 'Callbacks' ? 90 : label === 'Job' ? '32%' : undefined }}
+                            className="border-b border-r border-gray-200 px-3 py-2 last:border-r-0">{label}</th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map(row => <tr key={row.jobId} className="border-b border-gray-100 align-top last:border-b-0 hover:bg-gray-50">
+                        <th scope="row" className="border-r border-gray-100 px-3 py-2 font-semibold">
+                          <button className="break-words text-left text-orange-800 hover:underline"
+                            onClick={() => picking ? setEstimate(row) : openJob(row.jobId)}>{claimJobTitle(row)}</button>
+                        </th>
+                        <td className="break-words px-3 py-2 text-gray-700">{claimJobDetails(row) || '—'}</td>
+                        {!picking && <>
+                          <td className="border-l border-gray-100 px-3 py-2 text-right tabular-nums">{row.claimCount ?? '—'}</td>
+                          <td className="whitespace-nowrap border-l border-gray-100 px-3 py-2">
+                            {row.lastClaimAt ? <time dateTime={row.lastClaimAt}>{new Date(row.lastClaimAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time> : '—'}
+                          </td>
+                        </>}
+                      </tr>)}
+                    </tbody>
+                  </table>
+                </div>}
           {!loading && !error && (offset > 0 || hasMore) && <div className="flex gap-4 text-sm font-medium text-orange-700">
             {offset > 0 && <button onClick={() => { setLoading(true); setOffset(offset - 25); }}>Previous jobs</button>}
             {hasMore && <button onClick={() => { setLoading(true); setOffset(offset + 25); }}>Next jobs</button>}

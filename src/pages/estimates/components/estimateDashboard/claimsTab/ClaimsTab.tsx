@@ -129,24 +129,30 @@ export default function ClaimsTab({ path, canCreate, workspace = false, startAdd
         </div>
       ) : !data ? <p role="status" className="mt-4 text-sm text-gray-600">Loading claims…</p>
         : data.claims.length === 0 ? <p className="mt-4 text-sm text-gray-600">No claims yet.</p>
-          : <ul className="mt-4 space-y-3">
-            {data.claims.map(claim => (
-              <li key={claim.id} className="break-words rounded-lg border border-gray-200 p-4">
-                <h3 className="font-semibold text-gray-900">{claim.name}</h3>
-                <p className="mt-1 text-sm text-gray-600">
-                  Logged <time dateTime={claim.createdAt}>{new Date(claim.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time>
-                </p>
-                <dl className="mt-3 space-y-3 text-sm">
-                  {fields.filter(field => field.key !== 'name' && claim[field.key]).map(({ key, label }) => (
-                    <div key={key}>
-                      <dt className="font-medium text-gray-900">{key === 'notes' ? 'Notes' : label}</dt>
-                      <dd className="whitespace-pre-wrap text-gray-700">{claim[key]}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </li>
-            ))}
-          </ul>}
+          : <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200">
+            <table aria-label="Claim visits" className="w-full min-w-[42rem] table-fixed border-collapse text-left text-sm">
+              <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-600">
+                <tr>
+                  {['Name', 'Location', 'Issue description', 'Notes', 'Logged'].map(label =>
+                    <th key={label} scope="col" className={`border-b border-r border-gray-200 px-3 py-2 last:border-r-0 ${label === 'Logged' ? 'w-28' : ''}`}>{label}</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {data.claims.map(claim => (
+                  <tr key={claim.id} className="break-words border-b border-gray-100 align-top last:border-b-0">
+                    <th scope="row" className="border-r border-gray-100 px-3 py-2 font-semibold">{claim.name}</th>
+                    {fields.filter(({ key }) => key !== 'name').map(({ key }) =>
+                      <td key={key} className="whitespace-pre-wrap border-r border-gray-100 px-3 py-2">{claim[key] || '—'}</td>
+                    )}
+                    <td className="whitespace-nowrap px-3 py-2 text-gray-600">
+                      <time dateTime={claim.createdAt}>{new Date(claim.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>}
     </section>
   );
 }
