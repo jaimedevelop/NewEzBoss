@@ -58,9 +58,7 @@ export type SavedRegister = {
 
 const emptyRegister: SavedRegister = { slots: [], settings: { taxRate: 0, charges: [] } };
 
-export function registerKey(userId?: string, membershipId?: string | null) {
-  return `ezboss.pos.v1:${userId ?? ''}:${membershipId ?? ''}`;
-}
+export { registerKey } from './registerKey';
 
 export function readRegister(key: string): SavedRegister {
   try {
@@ -179,4 +177,10 @@ export async function issueSaleInvoice(source: { id: string | number; issuedInvo
     if (!existing?.issuedInvoiceId) throw error;
     return { id: String(existing.issuedInvoiceId), number: existing.issuedInvoiceNumber };
   }
+}
+
+export function invoiceBalance(total: number, payments: Pick<PaymentRecord, 'amount' | 'status'>[] = []) {
+  const paid = payments.reduce((sum, payment) =>
+    payment.status === 'approved' ? sum + toCents(payment.amount) : sum, 0);
+  return { paid, due: toCents(total) - paid };
 }

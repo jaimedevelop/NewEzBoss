@@ -71,7 +71,8 @@ import { LineItemsToBottomButton } from './estimateDashboard/estimateTab/LineIte
 // import { convertCollectionToLineItems } from '../../../services/estimates/estimates.inventory';
 import { customerPhoneDigits, validCustomerEmail } from '../../../utils/customerContact';
 import EstimateClientModal from './EstimateClientModal';
-import { issueSaleInvoice, readRegister, registerKey, toCents, updateTransaction } from '../../pointOfSale/register';
+import { receiptNumber } from '../../pointOfSale/receiptNumber';
+import { invoiceBalance, money, issueSaleInvoice, readRegister, registerKey, toCents, updateTransaction } from '../../pointOfSale/register';
 import type { LineItem as ImportedLineItem } from '../../../services/estimates';
 
 interface LineItem {
@@ -291,6 +292,17 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
     : undefined);
   const posOrder = transaction?.document;
   const invoiceSource = React.useRef(transaction?.sourceId);
+  const [posSource, setPosSource] = useState<Estimate | null>();
+  useEffect(() => {
+    if (!transaction?.sourceId || transaction.invoiceId) return;
+    let active = true;
+    const refresh = () => getEstimate(transaction.sourceId!).then(doc => {
+      if (active) setPosSource(doc);
+    }).catch(() => { if (active) setPosSource(null); });
+    void refresh();
+    window.addEventListener('focus', refresh);
+    return () => { active = false; window.removeEventListener('focus', refresh); };
+  }, [transaction?.sourceId, transaction?.invoiceId]);
   const savingInvoice = React.useRef(false);
   const [companyTaxRate, setCompanyTaxRate] = useState<number | null>(null);
   useEffect(() => {
@@ -990,8 +1002,22 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
     return <Link className="secondary" to={`/estimates/${transaction.invoiceId}`}>Open Invoice</Link>;
   }
   if (transactionId && invoiceSource.current) {
+    const balance = posSource && invoiceBalance(posSource.total, posSource.payments);
     return <div className="space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Create Invoice</h1>
+      <div className="max-w-md space-y-3 rounded-xl border bg-white p-4">
+        <p className="font-mono text-sm text-orange-700">{receiptNumber(transactionId)}</p>
+        {posSource && balance ? <>
+          <p className="font-semibold">{posSource.customerName}</p>
+          <dl className="space-y-2 tabular-nums">
+            <div className="flex justify-between"><dt>Sale total</dt><dd>{money(toCents(posSource.total))}</dd></div>
+            <div className="flex justify-between"><dt>Already paid</dt><dd>{money(balance.paid)}</dd></div>
+            <div className="flex justify-between border-t pt-2 font-semibold"><dt>{balance.due < 0 ? 'Credit' : 'Balance due'}</dt><dd>{money(Math.abs(balance.due))}</dd></div>
+          </dl>
+          <p className="text-sm text-gray-600">{balance.due === 0 ? 'Paid in full. No additional payment is needed.' :
+            balance.paid ? 'The invoice will include the payments already recorded on this receipt.' : 'You can record payments on the invoice once it is created.'}</p>
+        </> : <p role="status">{posSource === null ? 'Payment details unavailable. Check the invoice balance before taking payment.' : 'Checking payments…'}</p>}
+      </div>
       {alert && <Alert type={alert.type}>{alert.message}</Alert>}
       <LoadingButton type="button" loading={loading} onClick={() => void saveEstimate()}>Create Invoice</LoadingButton>
     </div>;

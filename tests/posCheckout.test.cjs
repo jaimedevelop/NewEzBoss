@@ -57,3 +57,42 @@ test('retry keeps an invoice that was already issued for an older sale', async (
   });
   assert.deepEqual(await completeSale(sale), { sourceId: '10', invoiceId: '20' });
 });
+
+test('linking a saved receipt reuses its request ID and never creates a payment', async () => {
+  const { completeSale } = await loadRegister({
+    createEstimateRow: async (document, id, options) => {
+      assert.equal(id, sale.requestId);
+      assert.equal(options.pointOfSale, true);
+      return { id: 42, total: document.total };
+    },
+    addPayment: () => assert.fail('Only an explicit payment should write to the ledger'),
+  });
+  const result = await completeSale({ requestId: sale.requestId, document: sale.document });
+  assert.equal(result.sourceId, '42');
+});
+
+test('receipt number survives UUID case changes and fits a narrow receipt', async () => {
+  const result = await build({
+    entryPoints: [path.resolve(__dirname, '../src/pages/pointOfSale/receiptNumber.ts')],
+    write: false, format: 'esm',
+  });
+  const { receiptNumber } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64'));
+  assert.equal(receiptNumber(sale.requestId), 'POS-BE396A92E47CE559');
+  assert.equal(receiptNumber(sale.requestId.toUpperCase()), receiptNumber(sale.requestId));
+});
+
+test('POS invoice uses the same payment ledger without charging again', async () => {
+  const { invoiceBalance, issueSaleInvoice } = await loadRegister({
+    issueInvoice: async id => {
+      assert.equal(id, '42');
+      return { id: 72, invoiceNumber: 'INV-2026-72' };
+    },
+    addPayment: () => assert.fail('Invoice creation must not post another payment'),
+  });
+  assert.deepEqual(invoiceBalance(100), {paid: 0, due: 10000});
+  const payments = [{status: 'approved', amount: 40}, {status: 'pending', amount: 60}];
+  assert.deepEqual(invoiceBalance(100, payments), {paid: 4000, due: 6000});
+  payments[1].status = 'approved';
+  assert.deepEqual(invoiceBalance(100, payments), {paid: 10000, due: 0});
+  assert.deepEqual(await issueSaleInvoice({id: '42'}), {id: '72', number: 'INV-2026-72'});
+});

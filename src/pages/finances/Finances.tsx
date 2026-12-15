@@ -1,3 +1,7 @@
+import { registerKey } from '../pointOfSale/registerKey';
+import { mergePosReceipts } from './posReceipts';
+import type { ApiEstimateRow } from '../../services/estimates/estimates.mapper';
+import { receiptNumber } from '../pointOfSale/receiptNumber';
 import { EzBossLoader } from '../../mainComponents/ui/EzBossLoader';
 import { InputField } from '../../mainComponents/forms/InputField';
 import CellDetails from './CellDetails';
@@ -49,25 +53,65 @@ export default function Finances() {
   const [deleteFeedback, setDeleteFeedback] = useState<{ message: string; failed: boolean } | null>(null);
   const [deleteRow, setDeleteRow] = useState<LedgerRow | null>(null);
 
+  const canReadSales = canPerform('read:estimates');
   useEffect(() => {
     let active = true;
     setRows([]); setLoading(true); setLoadFailed(false); setError('');
     setSheets([]); setDeleteRow(null); setDeleteFeedback(null);
     if (!currentUser?.uid) { setLoading(false); return; }
-    request<LedgerRow[]>('/finance-records').then(data => { if (active) setRows(data); })
+    const storageKey = registerKey(currentUser.uid, membershipId);
+    let revision = 0;
+    const loadRows = async () => {
+      const rows = await request<LedgerRow[]>('/finance-records');
+      if (!active || !canReadSales) return rows;
+      try {
+        const { readRegister } = await import('../pointOfSale/register');
+        const register = readRegister(storageKey);
+        const ids = new Map<string, string>();
+        for (const sale of register.transactions ?? []) {
+          if (sale.sourceId) ids.set(String(sale.sourceId), sale.requestId);
+        }
+        if (!ids.size || !active) return rows;
+        const known = new Set(rows.map(row => String(row.estimateId)));
+        if ([...ids.keys()].every(id => known.has(id))) return mergePosReceipts(rows, ids, []);
+        const { estimatesApiRequest } = await import('../../services/estimates/estimatesApi');
+        const sales = await estimatesApiRequest<ApiEstimateRow[]>('/estimates?estimateState=point-of-sale&summary=true');
+        return mergePosReceipts(rows, ids, sales);
+      } catch {
+        if (active) setError('POS receipts could not be loaded. Refresh to retry.');
+        return rows;
+      }
+    };
+    loadRows().then(data => { if (active && revision === 0) setRows(data); })
       .catch(err => { if (active) { setError(err.message); setLoadFailed(true); } })
       .finally(() => { if (active) setLoading(false); });
     const refresh = () => {
-      request<LedgerRow[]>('/finance-records').then(data => {
-        if (active) setRows(previous => {
-          const summaries = new Map(data.map(row => [row.id, row.paymentSummary]));
-          return previous.map(row => ({ ...row, paymentSummary: summaries.get(row.id) ?? row.paymentSummary }));
+      const token = ++revision;
+      loadRows().then(data => {
+        if (active && token === revision) setRows(previous => {
+          const fresh = new Map(data.map(row => [row.id, row]));
+          const known = new Set(previous.map(row => row.id));
+          return [
+            ...previous.filter(row => !row.receiptOnly && (!row.posRequestId || fresh.has(row.id)))
+              .map(row => fresh.get(row.id) ?? row),
+            ...data.filter(row => row.receiptOnly || !known.has(row.id)),
+          ];
         });
       }).catch(() => {});
     };
+    // POS opens invoice creation in a separate tab. Its register write follows
+    // the server commit, so the invoice and payment summary can be read together.
+    const onRegister = (event: StorageEvent) => {
+      if (event.key === storageKey) refresh();
+    };
+    window.addEventListener('storage', onRegister);
     window.addEventListener('focus', refresh);
-    return () => { active = false; window.removeEventListener('focus', refresh); };
-  }, [currentUser?.uid, membershipId, reload]);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', onRegister);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [currentUser?.uid, membershipId, reload, canReadSales]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('');
@@ -99,7 +143,7 @@ export default function Finances() {
   const oversized = new TextEncoder().encode(JSON.stringify({ records: preview.map(data => ({ id: '00000000-0000-4000-8000-000000000000', data })) })).length > 900000;
   const paymentSummaries = new Map(rows.map(row => [row.id, row.paymentSummary]));
   const mergedRows = [...new Map([...rows, ...autosave.savedRows, ...Object.values(autosave.drafts)].map(row => [row.id, row])).values()].map(row => ({ ...row, paymentSummary: paymentSummaries.get(row.id) ?? row.paymentSummary }));
-  const filtered = mergedRows.filter(row => columns.some(([key]) => (row.paymentSummary && ['invoiceValue', 'payment', 'paymentMethod', 'paymentDate'].includes(key) ? paymentCellText(row.paymentSummary, key as Field) : row.data[key] ?? '').toLowerCase().includes(search.toLowerCase())));
+  const filtered = mergedRows.filter(row => (row.posRequestId && receiptNumber(row.posRequestId).toLowerCase().includes(search.toLowerCase())) || columns.some(([key]) => (row.paymentSummary && ['invoiceValue', 'payment', 'paymentMethod', 'paymentDate'].includes(key) ? paymentCellText(row.paymentSummary, key as Field) : row.data[key] ?? '').toLowerCase().includes(search.toLowerCase())));
 
   const dateSorted = sortFinanceRows(filtered, { column: 'date', direction: dateSort });
   const visible = columnSort ? sortFinanceRows(dateSorted, columnSort) : dateSorted;
@@ -137,7 +181,7 @@ export default function Finances() {
           <InputField className="pl-10 pr-10" aria-label="Search finance records" aria-describedby="finance-search-hint" placeholder="Search records..." value={search} onChange={event => setSearch(event.target.value)} />
           {search && <button type="button" aria-label="Clear record search" onClick={event => { setSearch(''); event.currentTarget.parentElement?.querySelector('input')?.focus(); }} className="absolute right-1 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-500"><X aria-hidden="true" className="h-4 w-4" /></button>}
         </div>
-        <p id="finance-search-hint" className="mt-1.5 text-xs text-gray-500">Search by estimate or invoice number, P.O. number, customer, service address, payment, method, date, or agent.</p>
+        <p id="finance-search-hint" className="mt-1.5 text-xs text-gray-500">Search by estimate or invoice number, P.O. number, receipt number, customer, service address, payment, method, date, or agent.</p>
       </div>
       <div className="relative w-full self-start md:w-48 md:shrink-0">
         <ArrowUpDown aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-orange-600" />
@@ -163,9 +207,9 @@ export default function Finances() {
     <p className="text-sm text-gray-500" role="status">{visible.length} of {mergedRows.length} rows</p>
     </div>
     <div className="max-h-[70vh] overflow-auto rounded-lg border border-gray-200 bg-white shadow-sm">
-      <table className="w-full table-fixed border-collapse text-left text-xs" style={{ minWidth: 1744 }}>
-        <colgroup>{columns.map(([key]) => <Fragment key={key}><col style={{ width: ['date', 'paymentDate', 'jobCompletionDate'].includes(key) ? 112 : key === 'estimate' || key === 'invoice' ? 160 : key === 'serviceAddress' ? 220 : key === 'completedFor' ? 180 : key === 'paymentMethod' || key === 'poNumber' ? 120 : 100 }} />{key === 'payment' && <col style={{ width: 80 }} />}</Fragment>)}<col style={{ width: 48 }} /></colgroup>
-        <thead className="sticky top-0 z-10 bg-gray-50 text-gray-500"><tr>{columns.map(([key, label]) => <Fragment key={key}>{sortHeader(key, key === 'jobCompletionDate' ? 'Completion Date' : label)}{key === 'payment' && <th scope="col" className="border-b border-r border-gray-200 px-2 text-center text-[10px] uppercase tracking-wider">Status</th>}</Fragment>)}<th scope="col" className="border-b border-gray-200 px-2 py-1 text-center text-[10px] font-semibold uppercase tracking-wider">Actions</th></tr></thead>
+      <table className="w-full table-fixed border-collapse text-left text-xs" style={{ minWidth: 1924 }}>
+        <colgroup>{columns.map(([key]) => <Fragment key={key}><col style={{ width: ['date', 'paymentDate', 'jobCompletionDate'].includes(key) ? 112 : key === 'estimate' || key === 'invoice' ? 160 : key === 'serviceAddress' ? 220 : key === 'completedFor' ? 180 : key === 'paymentMethod' || key === 'poNumber' ? 120 : 100 }} />{key === 'poNumber' && <col style={{ width: 180 }} />}{key === 'payment' && <col style={{ width: 80 }} />}</Fragment>)}<col style={{ width: 48 }} /></colgroup>
+        <thead className="sticky top-0 z-10 bg-gray-50 text-gray-500"><tr>{columns.map(([key, label]) => <Fragment key={key}>{sortHeader(key, key === 'jobCompletionDate' ? 'Completion Date' : label)}{key === 'poNumber' && <th scope="col" className="border-b border-r px-2 text-[10px] uppercase tracking-wider">Receipt #</th>}{key === 'payment' && <th scope="col" className="border-b border-r border-gray-200 px-2 text-center text-[10px] uppercase tracking-wider">Status</th>}</Fragment>)}<th scope="col" className="border-b border-gray-200 px-2 py-1 text-center text-[10px] font-semibold uppercase tracking-wider">Actions</th></tr></thead>
         <tbody>{visible.map(row => <tr key={row.id} className="group transition-colors hover:bg-gray-50 focus-within:bg-blue-50/40">
           {columns.map(([key, label]) => {
             const isMoney = key === 'payment' || key === 'invoiceValue';
@@ -175,16 +219,16 @@ export default function Finances() {
             const dateValue = row.data[key] ?? '';
             const normalizedDate = isDate ? dateInput(dateValue) : '';
             const validDate = !dateValue || !!normalizedDate;
-            const cell = <input aria-label={label} placeholder={isDate ? undefined : '—'} title={isDate && !validDate ? `Existing date: ${dateValue}. Enter a date to replace it.` : undefined} type={isDate ? 'date' : 'text'} inputMode={isMoney ? 'decimal' : undefined} className={`${cellInput} ${isMoney ? '!text-gray-900 text-right font-semibold tabular-nums' : isDocument ? '!text-blue-600 font-semibold' : key === 'completedFor' ? '!text-gray-900 font-semibold' : ''}`} maxLength={2000} disabled={busy || !canPerform('write:finances') || (key === 'jobCompletionDate' && !!(row.estimateId || row.invoiceId))} value={isDate ? validDate ? normalizedDate : '' : isMoney ? paymentFocus === `${row.id}:${key}` ? paymentInput(row.data[key] ?? '') : formatPayment(row.data[key] ?? '') : row.data[key] ?? ''} onFocus={() => { if (isMoney) setPaymentFocus(`${row.id}:${key}`); }} onBlur={() => { if (isMoney) { setPaymentFocus(null); const formatted = formatPayment(row.data[key] ?? ''); if (formatted !== row.data[key]) autosave.change(row, { ...row.data, [key]: formatted }); } }} onChange={event => autosave.change(row, { ...row.data, [key]: event.target.value })} />;
+            const cell = <input aria-label={label} placeholder={isDate ? undefined : '—'} title={isDate && !validDate ? `Existing date: ${dateValue}. Enter a date to replace it.` : undefined} type={isDate ? 'date' : 'text'} inputMode={isMoney ? 'decimal' : undefined} className={`${cellInput} ${isMoney ? '!text-gray-900 text-right font-semibold tabular-nums' : isDocument ? '!text-blue-600 font-semibold' : key === 'completedFor' ? '!text-gray-900 font-semibold' : ''}`} maxLength={2000} disabled={row.receiptOnly || busy || !canPerform('write:finances') || (key === 'jobCompletionDate' && !!(row.estimateId || row.invoiceId))} value={isDate ? validDate ? normalizedDate : '' : isMoney ? paymentFocus === `${row.id}:${key}` ? paymentInput(row.data[key] ?? '') : formatPayment(row.data[key] ?? '') : row.data[key] ?? ''} onFocus={() => { if (isMoney) setPaymentFocus(`${row.id}:${key}`); }} onBlur={() => { if (isMoney) { setPaymentFocus(null); const formatted = formatPayment(row.data[key] ?? ''); if (formatted !== row.data[key]) autosave.change(row, { ...row.data, [key]: formatted }); } }} onChange={event => autosave.change(row, { ...row.data, [key]: event.target.value })} />;
             return <Fragment key={key}><td className="h-7 border-b border-r border-gray-100 p-0 align-middle">
               <div className="flex h-7 min-w-0 items-center">
               {isDocument && <FileText size={13} aria-hidden="true" className="ml-2 shrink-0 text-blue-500" />}
               {row.paymentSummary && ['invoiceValue', 'payment', 'paymentMethod', 'paymentDate'].includes(key) ? <LinkedPaymentCell summary={row.paymentSummary} field={key} /> : documentId ? <CellDetails value={row.data[key]} overflowOnly><Link to={`/estimates/${encodeURIComponent(documentId)}`} aria-label={`Open ${label.toLowerCase()} ${row.data[key]}`} className="block truncate px-2 py-1 font-medium text-orange-600 hover:underline" >{row.data[key] || `Open ${label.toLowerCase()}`}</Link></CellDetails> : <CellDetails value={isMoney ? formatPayment(row.data[key] ?? '') : isDate && validDate ? normalizedDate : row.data[key] ?? ''} overflowOnly>{cell}</CellDetails>}
               </div>
               {isDate && !validDate && <span className="block truncate px-2 text-xs text-gray-500" title={dateValue}>{dateValue}</span>}
-            </td>{key === 'payment' && <td className="border-b border-r border-gray-100 p-0"><PaymentStatus paid={row.paymentSummary?.paid ?? paymentAmount(row.data.payment) ?? 0} total={row.paymentSummary?.total ?? paymentAmount(row.data.invoiceValue)} /></td>}</Fragment>;
+            </td>{key === 'poNumber' && <td className="border-b border-r border-gray-100 px-2 font-mono text-xs">{row.posRequestId ? receiptNumber(row.posRequestId) : '—'}</td>}{key === 'payment' && <td className="border-b border-r border-gray-100 p-0"><PaymentStatus paid={row.paymentSummary?.paid ?? paymentAmount(row.data.payment) ?? 0} total={row.paymentSummary?.total ?? paymentAmount(row.data.invoiceValue)} /></td>}</Fragment>;
           })}
-          <td className="border-b border-gray-100 px-2 py-0"><div className="flex h-7 items-center justify-center gap-2"><button className="rounded p-1 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40" aria-label="Delete row" title={autosave.drafts[row.id] ? 'Save pending changes before deleting' : 'Delete row'} disabled={busy || !!autosave.drafts[row.id] || !canPerform('delete:finances')} onClick={() => {
+          <td className="border-b border-gray-100 px-2 py-0"><div className="flex h-7 items-center justify-center gap-2"><button className="rounded p-1 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40" aria-label="Delete row" title={row.receiptOnly ? 'Manage payments on the POS receipt' : autosave.drafts[row.id] ? 'Save pending changes before deleting' : 'Delete row'} disabled={row.receiptOnly || busy || !!autosave.drafts[row.id] || !canPerform('delete:finances')} onClick={() => {
             if (row.version === 0) removeRow(row);
             else setDeleteRow(row);
           }}><Trash2 size={14} /></button></div></td>

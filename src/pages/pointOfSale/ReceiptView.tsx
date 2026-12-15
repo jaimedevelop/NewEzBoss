@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { receiptNumber } from './receiptNumber';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { getEstimate } from '../../services/estimates';
-import type { EstimateData } from '../../services/estimates/estimates.types';
+import type { EstimateData, EstimateWithId } from '../../services/estimates/estimates.types';
 import { primary } from './Editors';
-import { defaultReceiptSettings, money, receiptPapers, toCents } from './register';
+import { completeSale, defaultReceiptSettings, money, receiptPapers, toCents, updateTransaction } from './register';
 import type { ReceiptSettings, Transaction } from './register';
 
+const PaymentsTab = lazy(() => import('../estimates/components/estimateDashboard/paymentsTab/PaymentsTab'));
 const formatAmount = (amount: number) => money(toCents(amount));
 
 function InvoiceQr({ invoiceId, onReady }: { invoiceId: string; onReady: (id: string) => void }) {
@@ -41,38 +43,71 @@ function InvoiceQr({ invoiceId, onReady }: { invoiceId: string; onReady: (id: st
   </figure>;
 }
 
-export default function ReceiptView({ order, transactionId, transaction, settings = defaultReceiptSettings }: {
+export default function ReceiptView({ order, transactionId, transaction, storageKey, onLinked, settings = defaultReceiptSettings }: {
   order?: EstimateData;
   transactionId: string | null;
   transaction?: Transaction;
+  storageKey?: string;
+  onLinked?: () => void;
   settings?: ReceiptSettings;
 }) {
-  const { userProfile, memberships, membershipId, accountKind } = useAuthContext();
+  const { userProfile, memberships, membershipId, accountKind, canPerform } = useAuthContext();
   const membership = memberships.find(row => row.id === membershipId);
   const logo = settings.showLogo && (order?.contractorCompanyLogo ||
     ((membership?.kind ?? accountKind) === 'owner' ? userProfile?.companyLogo : undefined));
   const company = membership?.companyName ?? ((membership?.kind ?? accountKind) === 'owner' ? userProfile?.company : undefined);
   const invoiceId = settings.showInvoiceQr ? transaction?.invoiceId : undefined;
   const [readyInvoiceId, setReadyInvoiceId] = useState<string>();
-  const [legacyPayment, setLegacyPayment] = useState<{ sourceId: string; method?: string; amount?: number }>();
-  const legacySourceId = settings.showPayment && !transaction?.payment ? transaction?.sourceId : undefined;
+  const [source, setSource] = useState<EstimateWithId | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+  const [showRecords, setShowRecords] = useState(false);
+  const request = useRef(0);
+  const sourceId = transaction?.sourceId;
+  async function loadPayments(id: string) {
+    const token = ++request.current;
+    setLoading(true);
+    setPaymentError('');
+    try {
+      const document = await getEstimate(id);
+      if (!document) throw new Error();
+      if (token === request.current) setSource(document);
+    } catch {
+      if (token === request.current) {
+        setSource(null);
+        setPaymentError('Could not load the payment record. Retry before recording another payment.');
+      }
+    } finally {
+      if (token === request.current) setLoading(false);
+    }
+  }
   useEffect(() => {
-    if (!legacySourceId || !transactionId) return;
-    let active = true;
-    void getEstimate(legacySourceId).then(source => {
-      const saleMarker = `POS sale ${transactionId}`;
-      const payment = source?.payments?.find(row => row.status === 'approved' &&
-        (row.notes === saleMarker || row.notes?.endsWith(` · ${saleMarker}`)));
-      if (active) setLegacyPayment({ sourceId: legacySourceId, method: payment?.method, amount: payment?.amount });
-    }).catch(() => {
-      if (active) setLegacyPayment({ sourceId: legacySourceId });
-    });
-    return () => { active = false; };
-  }, [legacySourceId, transactionId]);
+    if (sourceId && (settings.showPayment || showRecords)) void loadPayments(sourceId);
+    return () => { request.current++; };
+  }, [sourceId, settings.showPayment, showRecords]);
 
-  const historicalPayment = legacyPayment?.sourceId === legacySourceId ? legacyPayment : undefined;
-  const paymentMethod = transaction?.payment?.method ?? historicalPayment?.method;
-  const preparing = (invoiceId && invoiceId !== readyInvoiceId) || (legacySourceId && !historicalPayment);
+  async function openPayments() {
+    if (!transaction || loading) return;
+    if (sourceId) {
+      setShowRecords(!showRecords);
+      return;
+    }
+    if (!storageKey) return;
+    setLoading(true);
+    try {
+      // Link browser-only saves once. Only PaymentsTab may create a payment here.
+      const linked = await completeSale({ requestId: transaction.requestId, document: transaction.document });
+      updateTransaction(storageKey, transaction.requestId, linked);
+      onLinked?.();
+      setShowRecords(true);
+    } catch (error) {
+      setPaymentError(error instanceof Error ? error.message : 'Could not link this sale.');
+    } finally {
+      setLoading(false);
+    }
+  }
+  const approved = source?.payments?.filter(row => row.status === 'approved') ?? [];
+  const preparing = (invoiceId && invoiceId !== readyInvoiceId) || (settings.showPayment && loading);
   const receiptRef = useRef<HTMLElement>(null);
   const paper = settings.paper;
   useEffect(() => {
@@ -128,6 +163,13 @@ export default function ReceiptView({ order, transactionId, transaction, setting
       <Link className="secondary" to={transactionId ? '/point-of-sale#pos-history-heading' : '/point-of-sale'} replace>
         {transactionId ? 'Back to history' : 'Back to register'}
       </Link>
+      {transaction && canPerform?.('read:estimates') && (sourceId || canPerform('write:estimates')) &&
+        <button type="button" className="secondary" disabled={loading} aria-expanded={showRecords} onClick={openPayments}>
+          {showRecords ? 'Hide payments' : 'Payments'}
+        </button>}
+      {paymentError && <p role="alert" className="w-full text-sm text-red-700">{paymentError}
+        {sourceId && <button className="ml-2 underline" onClick={() => loadPayments(sourceId)}>Retry</button>}
+      </p>}
       {order && <button type="button" className={primary} disabled={Boolean(preparing)} onClick={() => void print()}>
         {preparing ? 'Preparing receipt…' : 'Print'}
       </button>}
@@ -142,6 +184,7 @@ export default function ReceiptView({ order, transactionId, transaction, setting
         {logo && <img src={logo} alt={company ?? 'Company logo'} className="pos-receipt-logo" />}
         {company && <p className="font-semibold">{company}</p>}
         <h1 className="text-xl font-bold">{transactionId ? 'Transaction Receipt' : 'Current Order Receipt'}</h1>
+        {transactionId && <div className="font-mono text-sm">{receiptNumber(transactionId)}</div>}
       </header>
       {order ? <>
         {transactionId && <address className="break-words text-sm not-italic">
@@ -163,8 +206,11 @@ export default function ReceiptView({ order, transactionId, transaction, setting
           <div className="pos-receipt-row"><dt>Subtotal</dt><dd>{formatAmount(order.subtotal)}</dd></div>
           <div className="pos-receipt-row"><dt>Tax ({order.taxRate}%)</dt><dd>{formatAmount(order.tax)}</dd></div>
           <div className="pos-receipt-row pos-receipt-total border-t pt-2 font-bold"><dt>Total</dt><dd>{formatAmount(order.total)}</dd></div>
-          {settings.showPayment && paymentMethod && <div className="pos-receipt-row">
-            <dt>Paid · {paymentMethod}</dt><dd>{formatAmount(historicalPayment?.amount ?? order.total)}</dd>
+          {settings.showPayment && approved.map(payment => <div key={payment.id} className="pos-receipt-row">
+            <dt>Paid - {payment.method}</dt><dd>{formatAmount(payment.amount)}</dd>
+          </div>)}
+          {settings.showPayment && !sourceId && transaction?.payment && <div className="pos-receipt-row">
+            <dt>Paid - {transaction.payment.method}</dt><dd>{formatAmount(order.total)}</dd>
           </div>}
         </dl>
         {invoiceId && <InvoiceQr key={invoiceId} invoiceId={invoiceId} onReady={setReadyInvoiceId} />}
@@ -173,9 +219,17 @@ export default function ReceiptView({ order, transactionId, transaction, setting
   );
 
   return transactionId ? (
-    <div className="pos-transaction-view">
-      {controls}
-      {receipt}
-    </div>
+    <>
+      <div className="pos-transaction-view">
+        {controls}
+        {receipt}
+      </div>
+      {showRecords && loading && <p className="no-print text-center" role="status">Loading payments…</p>}
+      {showRecords && source && sourceId && <section className="no-print mt-5 rounded-xl bg-white p-4">
+        <Suspense fallback={<p>Loading payments…</p>}>
+          <PaymentsTab estimate={source} onUpdate={() => loadPayments(sourceId)} />
+        </Suspense>
+      </section>}
+    </>
   ) : receipt;
 }

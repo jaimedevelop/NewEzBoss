@@ -1,3 +1,4 @@
+import { receiptNumber } from './receiptNumber';
 import { useEffect, useRef, useState } from 'react';
 import { CreditCard, Eye, FileText, Minus, Pencil, Plus, Printer, Receipt, Save, Settings, Wallet, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
@@ -145,7 +146,7 @@ function Register({ storageKey }: { storageKey: string }) {
   const transactionId = receiptParams.get('transaction');
   if (transactionId || receiptParams.has('receipt')) {
     const transaction = transactions.find(row => row.requestId === transactionId);
-    return <ReceiptView key={transactionId ?? 'current'} transactionId={transactionId} transaction={transaction} settings={settings.receipt}
+    return <ReceiptView key={transactionId ?? 'current'} transactionId={transactionId} transaction={transaction} storageKey={storageKey} onLinked={() => setSaved(readRegister(storageKey))} settings={settings.receipt}
       order={transactionId ? transaction?.document : location.state?.order} />;
   }
 
@@ -265,6 +266,7 @@ function Register({ storageKey }: { storageKey: string }) {
           {transactions.map(({ requestId, document, invoiceId }) => <li key={requestId}
             className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-5 sm:px-5">
             <div className="min-w-0 break-words">
+              <p className="text-xs font-semibold tabular-nums text-orange-700">{receiptNumber(requestId)}</p>
               <p className="font-semibold">{document.customerName}</p>
               {document.customerPhone && <p className="text-xs text-slate-600">{document.customerPhone}</p>}
             </div>
