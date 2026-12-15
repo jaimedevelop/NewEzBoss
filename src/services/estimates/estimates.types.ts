@@ -215,6 +215,8 @@ export type PaymentStatus = 'pending' | 'approved' | 'rejected';
 export interface PaymentRecord {
   id: string;
   amount: number;
+  netReceivedCents?: number;
+  refundedCents?: number;
   date: string;
   method: 'Cash' | 'Card' | 'Online' | 'Check' | 'Zelle' | 'Other' | 'Stripe' | 'PayPal';
   notes?: string;

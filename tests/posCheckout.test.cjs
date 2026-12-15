@@ -89,10 +89,21 @@ test('POS invoice uses the same payment ledger without charging again', async ()
     },
     addPayment: () => assert.fail('Invoice creation must not post another payment'),
   });
-  assert.deepEqual(invoiceBalance(100), {paid: 0, due: 10000});
+  assert.deepEqual(invoiceBalance(100), {paid: 0, due: 10000, refunded: 0, adjusted: false});
   const payments = [{status: 'approved', amount: 40}, {status: 'pending', amount: 60}];
-  assert.deepEqual(invoiceBalance(100, payments), {paid: 4000, due: 6000});
+  assert.deepEqual(invoiceBalance(100, payments), {paid: 4000, due: 6000, refunded: 0, adjusted: false});
   payments[1].status = 'approved';
-  assert.deepEqual(invoiceBalance(100, payments), {paid: 10000, due: 0});
+  assert.deepEqual(invoiceBalance(100, payments), {paid: 10000, due: 0, refunded: 0, adjusted: false});
   assert.deepEqual(await issueSaleInvoice({id: '42'}), {id: '72', number: 'INV-2026-72'});
+});
+
+test('invoice preview separates received funds from the existing balance after a refund', async () => {
+  const { invoiceBalance } = await loadRegister({});
+  assert.deepEqual(invoiceBalance(100, [
+    { status: 'approved', amount: 100, netReceivedCents: 0, refundedCents: 10000 },
+    { status: 'pending', amount: 100 },
+  ]), { paid: 0, due: 0, refunded: 10000, adjusted: true });
+  assert.deepEqual(invoiceBalance(100, [
+    { status: 'approved', amount: 40, netReceivedCents: 2500, refundedCents: 1000 },
+  ]), { paid: 2500, due: 6000, refunded: 1000, adjusted: true });
 });

@@ -70,9 +70,17 @@ export function useFinanceAutosave(scope: string, enabled: boolean) {
   }, [revision, enabled, persist, status]);
   const retry = useCallback(() => { setStatus('saving'); setRevision(value => value + 1); }, []);
   useEffect(() => { window.addEventListener('online', retry); return () => window.removeEventListener('online', retry); }, [retry]);
+  const reconcile = useCallback((previouslySaved: LedgerRow[], fresh: LedgerRow[]) => {
+    const captured = new Set(previouslySaved);
+    const versions = new Map(fresh.map(row => [row.id, row.version]));
+    setSavedRows(previous => previous.filter(row => {
+      const version = versions.get(row.id);
+      return version === undefined ? !captured.has(row) : version < row.version;
+    }));
+  }, []);
   function change(row: LedgerRow, data: RowData) {
     drafts.current[row.id] = { ...row, version: drafts.current[row.id]?.version ?? row.version, data };
     persist(); setStatus('saving'); setRevision(value => value + 1);
   }
-  return { status, storageFailed, drafts: drafts.current, savedRows, change, retry, forget: (id: string) => setSavedRows(previous => previous.filter(row => row.id !== id)) };
+  return { status, storageFailed, drafts: drafts.current, savedRows, change, retry, reconcile, forget: (id: string) => setSavedRows(previous => previous.filter(row => row.id !== id)) };
 }

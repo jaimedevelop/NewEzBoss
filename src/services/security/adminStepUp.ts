@@ -68,6 +68,10 @@ export async function adminFetch(url: string, init: RequestInit = {}, fetcher: t
 
 /** Display known failures without exposing provider responses or token contents. */
 export function adminVerificationMessage(error: unknown): string {
+  if (betterAuthEnabled && typeof error === 'object' && error !== null && 'code' in error &&
+      error.code === 'ADMIN_PASSKEY_REQUIRED') {
+    return 'Add a passkey in Settings → Security, then return and verify your administrator access.';
+  }
   const code = typeof error === 'object' && error !== null && 'error' in error ? String(error.error) : '';
   if (code === 'popup_closed') return 'The verification window was closed. The action was not retried.';
   if (code === 'timeout') return 'Administrator verification timed out. Please try again.';

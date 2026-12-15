@@ -1,5 +1,6 @@
 import { registerKey } from '../pointOfSale/registerKey';
 import { mergePosReceipts } from './posReceipts';
+import { DOCUMENTS_UPDATED_EVENT, estimatesApiRequest } from '../../services/estimates/estimatesApi';
 import type { ApiEstimateRow } from '../../services/estimates/estimates.mapper';
 import { receiptNumber } from '../pointOfSale/receiptNumber';
 import { EzBossLoader } from '../../mainComponents/ui/EzBossLoader';
@@ -15,7 +16,7 @@ import { nextFinanceSort, sortFinanceRows, type FinanceSort } from './financeSor
 import { useFinanceAutosave } from './useFinanceAutosave';
 import VariableHeader from '../../mainComponents/ui/VariableHeader';
 import ModalPortal from '../../mainComponents/ui/ModalPortal';
-import { clientsApiRequest as request } from '../../services/clients/clientsApi';
+import { CLIENTS_UPDATED_EVENT, clientsApiRequest as request } from '../../services/clients/clientsApi';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { columns, emptyData, matchColumns, mapRows, readImport, type Field, type ImportSheet, type LedgerRow, type RowData } from './ledger';
 
@@ -37,7 +38,9 @@ export default function Finances() {
   const [rows, setRows] = useState<LedgerRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [reload, setReload] = useState(0);
+  const [refreshIssue, setRefreshIssue] = useState<'stale' | 'receipts' | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshRows = useRef<() => void>(() => {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -46,6 +49,9 @@ export default function Finances() {
   const [dateSort, setDateSort] = useState<'asc' | 'desc'>('desc');
   const [columnSort, setColumnSort] = useState<FinanceSort | null>(null);
   const autosave = useFinanceAutosave(`${currentUser?.uid ?? 'signed-out'}:${membershipId ?? 'default'}`, !!currentUser && canPerform('write:finances') && !loading && !loadFailed);
+  const savedRows = useRef(autosave.savedRows);
+  savedRows.current = autosave.savedRows;
+  const reconcile = autosave.reconcile;
   const [sheets, setSheets] = useState<ImportSheet[]>([]);
   const [sheetIndex, setSheetIndex] = useState(0);
   const [mapping, setMapping] = useState<Record<Field, string>>(matchColumns([]));
@@ -55,63 +61,84 @@ export default function Finances() {
 
   const canReadSales = canPerform('read:estimates');
   useEffect(() => {
-    let active = true;
     setRows([]); setLoading(true); setLoadFailed(false); setError('');
+    setRefreshIssue(null); setRefreshing(false);
     setSheets([]); setDeleteRow(null); setDeleteFeedback(null);
     if (!currentUser?.uid) { setLoading(false); return; }
     const storageKey = registerKey(currentUser.uid, membershipId);
-    let revision = 0;
-    const loadRows = async () => {
-      const rows = await request<LedgerRow[]>('/finance-records');
-      if (!active || !canReadSales) return rows;
+    let loaded = false;
+    let pending: AbortController | undefined;
+    const loadRows = async (signal: AbortSignal) => {
+      const rows = await request<LedgerRow[]>('/finance-records', { signal });
+      if (!canReadSales) return { rows };
       try {
         const { readRegister } = await import('../pointOfSale/register');
-        const register = readRegister(storageKey);
         const ids = new Map<string, string>();
-        for (const sale of register.transactions ?? []) {
+        for (const sale of readRegister(storageKey).transactions ?? []) {
           if (sale.sourceId) ids.set(String(sale.sourceId), sale.requestId);
         }
-        if (!ids.size || !active) return rows;
+        if (!ids.size) return { rows };
         const known = new Set(rows.map(row => String(row.estimateId)));
-        if ([...ids.keys()].every(id => known.has(id))) return mergePosReceipts(rows, ids, []);
-        const { estimatesApiRequest } = await import('../../services/estimates/estimatesApi');
-        const sales = await estimatesApiRequest<ApiEstimateRow[]>('/estimates?estimateState=point-of-sale&summary=true');
-        return mergePosReceipts(rows, ids, sales);
+        if ([...ids.keys()].every(id => known.has(id))) return { rows: mergePosReceipts(rows, ids, []) };
+        const sales = await estimatesApiRequest<ApiEstimateRow[]>('/estimates?estimateState=point-of-sale&summary=true', { signal, cache: 'no-store' });
+        return { rows: mergePosReceipts(rows, ids, sales) };
       } catch {
-        if (active) setError('POS receipts could not be loaded. Refresh to retry.');
-        return rows;
+        return { rows, receiptsUnavailable: true };
       }
     };
-    loadRows().then(data => { if (active && revision === 0) setRows(data); })
-      .catch(err => { if (active) { setError(err.message); setLoadFailed(true); } })
-      .finally(() => { if (active) setLoading(false); });
-    const refresh = () => {
-      const token = ++revision;
-      loadRows().then(data => {
-        if (active && token === revision) setRows(previous => {
-          const fresh = new Map(data.map(row => [row.id, row]));
-          const known = new Set(previous.map(row => row.id));
-          return [
-            ...previous.filter(row => !row.receiptOnly && (!row.posRequestId || fresh.has(row.id)))
-              .map(row => fresh.get(row.id) ?? row),
-            ...data.filter(row => row.receiptOnly || !known.has(row.id)),
-          ];
-        });
-      }).catch(() => {});
+    const refresh = async () => {
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      const savedAtStart = savedRows.current;
+      setRefreshing(true);
+      if (!loaded) setLoading(true);
+      try {
+        const { rows, receiptsUnavailable } = await loadRows(controller.signal);
+        if (controller.signal.aborted) return;
+        const ids = new Set(rows.map(row => row.id));
+        const savedIds = new Set(savedRows.current.map(row => row.id));
+        setRows(previous => [...rows, ...previous.filter(row => row.version === 0 && !row.receiptOnly &&
+          !ids.has(row.id) && !savedIds.has(row.id))]);
+        reconcile(savedAtStart, rows);
+        loaded = true;
+        setLoadFailed(false);
+        setRefreshIssue(receiptsUnavailable ? 'receipts' : null);
+      } catch {
+        if (controller.signal.aborted) return;
+        setLoadFailed(!loaded);
+        setRefreshIssue(loaded ? 'stale' : null);
+      } finally {
+        if (pending === controller) pending = undefined;
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
     };
-    // POS opens invoice creation in a separate tab. Its register write follows
-    // the server commit, so the invoice and payment summary can be read together.
-    const onRegister = (event: StorageEvent) => {
-      if (event.key === storageKey) refresh();
-    };
+    const onVisible = () => { if (!document.hidden && !pending) void refresh(); };
+    const onRegister = (event: StorageEvent) => { if (event.key === storageKey) void refresh(); };
+    const interval = window.setInterval(onVisible, 15_000);
+    refreshRows.current = refresh;
+    void refresh();
     window.addEventListener('storage', onRegister);
-    window.addEventListener('focus', refresh);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('online', onVisible);
+    window.addEventListener(DOCUMENTS_UPDATED_EVENT, refresh);
+    window.addEventListener(CLIENTS_UPDATED_EVENT, refresh);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
-      active = false;
+      pending?.abort();
+      refreshRows.current = () => {};
+      window.clearInterval(interval);
       window.removeEventListener('storage', onRegister);
-      window.removeEventListener('focus', refresh);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('online', onVisible);
+      window.removeEventListener(DOCUMENTS_UPDATED_EVENT, refresh);
+      window.removeEventListener(CLIENTS_UPDATED_EVENT, refresh);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [currentUser?.uid, membershipId, reload, canReadSales]);
+  }, [currentUser?.uid, membershipId, canReadSales, reconcile]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('');
@@ -141,8 +168,13 @@ export default function Finances() {
   const mapped = Object.values(mapping).filter(Boolean);
   const duplicateMapping = new Set(mapped).size !== mapped.length;
   const oversized = new TextEncoder().encode(JSON.stringify({ records: preview.map(data => ({ id: '00000000-0000-4000-8000-000000000000', data })) })).length > 900000;
-  const paymentSummaries = new Map(rows.map(row => [row.id, row.paymentSummary]));
-  const mergedRows = [...new Map([...rows, ...autosave.savedRows, ...Object.values(autosave.drafts)].map(row => [row.id, row])).values()].map(row => ({ ...row, paymentSummary: paymentSummaries.get(row.id) ?? row.paymentSummary }));
+  const serverRows = new Map(rows.map(row => [row.id, row]));
+  const saved = autosave.savedRows.filter(row => (serverRows.get(row.id)?.version ?? -1) < row.version);
+  const mergedRows = [...new Map([...rows, ...saved, ...Object.values(autosave.drafts)]
+    .map(row => [row.id, row])).values()].map(row => {
+      const current = serverRows.get(row.id);
+      return current?.version ? { ...row, paymentSummary: current.paymentSummary, posRequestId: current.posRequestId } : row;
+    });
   const filtered = mergedRows.filter(row => (row.posRequestId && receiptNumber(row.posRequestId).toLowerCase().includes(search.toLowerCase())) || columns.some(([key]) => (row.paymentSummary && ['invoiceValue', 'payment', 'paymentMethod', 'paymentDate'].includes(key) ? paymentCellText(row.paymentSummary, key as Field) : row.data[key] ?? '').toLowerCase().includes(search.toLowerCase())));
 
   const dateSorted = sortFinanceRows(filtered, { column: 'date', direction: dateSort });
@@ -172,7 +204,10 @@ export default function Finances() {
     </div>
     {autosave.storageFailed && <p role="alert" className="text-xs text-red-700">Browser storage is unavailable. Keep this page open until changes are saved.</p>}
     {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
-    {loadFailed && <button className={button} onClick={() => setReload(value => value + 1)}>Retry loading</button>}
+    {loadFailed && <p role="alert" className="text-sm text-red-700">Finance records could not be loaded.</p>}
+    {refreshIssue && <p role="alert" className="text-sm text-red-700">{refreshIssue === 'stale'
+      ? 'Could not refresh Finances. The displayed records may be out of date.'
+      : 'Some POS receipts could not be loaded. Retry to refresh the full list.'}</p>}
     {notice && <div role="status" className="text-sm text-green-700">{notice}</div>}
     <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row gap-4">
       <div className="relative flex-1 min-w-0">
@@ -204,7 +239,12 @@ export default function Finances() {
     </div>
     <div className="space-y-2">
     {!canPerform('write:finances') && <p className="text-xs text-gray-500">Finance records are read-only.</p>}
-    <p className="text-sm text-gray-500" role="status">{visible.length} of {mergedRows.length} rows</p>
+    <div className="flex items-center justify-between gap-2">
+      <p className="text-sm text-gray-500" role="status">{visible.length} of {mergedRows.length} rows</p>
+      <button type="button" className={button} disabled={refreshing || !currentUser} onClick={() => refreshRows.current()}>
+        {refreshing ? 'Refreshing…' : loadFailed || refreshIssue ? 'Retry refresh' : 'Refresh'}
+      </button>
+    </div>
     </div>
     <div className="max-h-[70vh] overflow-auto rounded-lg border border-gray-200 bg-white shadow-sm">
       <table className="w-full table-fixed border-collapse text-left text-xs" style={{ minWidth: 1924 }}>
@@ -226,7 +266,7 @@ export default function Finances() {
               {row.paymentSummary && ['invoiceValue', 'payment', 'paymentMethod', 'paymentDate'].includes(key) ? <LinkedPaymentCell summary={row.paymentSummary} field={key} /> : documentId ? <CellDetails value={row.data[key]} overflowOnly><Link to={`/estimates/${encodeURIComponent(documentId)}`} aria-label={`Open ${label.toLowerCase()} ${row.data[key]}`} className="block truncate px-2 py-1 font-medium text-orange-600 hover:underline" >{row.data[key] || `Open ${label.toLowerCase()}`}</Link></CellDetails> : <CellDetails value={isMoney ? formatPayment(row.data[key] ?? '') : isDate && validDate ? normalizedDate : row.data[key] ?? ''} overflowOnly>{cell}</CellDetails>}
               </div>
               {isDate && !validDate && <span className="block truncate px-2 text-xs text-gray-500" title={dateValue}>{dateValue}</span>}
-            </td>{key === 'poNumber' && <td className="border-b border-r border-gray-100 px-2 font-mono text-xs">{row.posRequestId ? receiptNumber(row.posRequestId) : '—'}</td>}{key === 'payment' && <td className="border-b border-r border-gray-100 p-0"><PaymentStatus paid={row.paymentSummary?.paid ?? paymentAmount(row.data.payment) ?? 0} total={row.paymentSummary?.total ?? paymentAmount(row.data.invoiceValue)} /></td>}</Fragment>;
+            </td>{key === 'poNumber' && <td className="border-b border-r border-gray-100 px-2 font-mono text-xs">{row.posRequestId ? receiptNumber(row.posRequestId) : '—'}</td>}{key === 'payment' && <td className="border-b border-r border-gray-100 p-0"><PaymentStatus refunded={Boolean(row.posRequestId && row.paymentSummary?.refunded)} paid={row.paymentSummary?.paid ?? paymentAmount(row.data.payment) ?? 0} total={row.paymentSummary?.total ?? paymentAmount(row.data.invoiceValue)} /></td>}</Fragment>;
           })}
           <td className="border-b border-gray-100 px-2 py-0"><div className="flex h-7 items-center justify-center gap-2"><button className="rounded p-1 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40" aria-label="Delete row" title={row.receiptOnly ? 'Manage payments on the POS receipt' : autosave.drafts[row.id] ? 'Save pending changes before deleting' : 'Delete row'} disabled={row.receiptOnly || busy || !!autosave.drafts[row.id] || !canPerform('delete:finances')} onClick={() => {
             if (row.version === 0) removeRow(row);
@@ -258,8 +298,7 @@ export default function Finances() {
           const signature = JSON.stringify(preview);
           if (pendingImport.current?.signature !== signature) pendingImport.current = { signature, records: preview.map(data => ({ id: crypto.randomUUID(), data })) };
           await request<LedgerRow[]>('/finance-records', { method: 'POST', body: JSON.stringify({ records: pendingImport.current.records }) });
-          const saved = await request<LedgerRow[]>('/finance-records');
-          setRows(saved); pendingImport.current = null; setSheets([]); setNotice(`Imported ${preview.length} rows.`);
+          pendingImport.current = null; setSheets([]); setNotice(`Imported ${preview.length} rows.`);
         })}>{busy ? 'Importing…' : `Import ${preview.length} rows`}</button></div>
       </>}
     </section></div></ModalPortal>}

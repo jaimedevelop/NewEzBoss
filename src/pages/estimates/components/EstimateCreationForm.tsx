@@ -295,13 +295,20 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
   const [posSource, setPosSource] = useState<Estimate | null>();
   useEffect(() => {
     if (!transaction?.sourceId || transaction.invoiceId) return;
-    let active = true;
-    const refresh = () => getEstimate(transaction.sourceId!).then(doc => {
-      if (active) setPosSource(doc);
-    }).catch(() => { if (active) setPosSource(null); });
+    let revision = 0;
+    const refresh = async () => {
+      const request = ++revision;
+      setPosSource(undefined);
+      try {
+        const doc = await getEstimate(transaction.sourceId!, { cache: 'no-store' });
+        if (request === revision) setPosSource(doc);
+      } catch {
+        if (request === revision) setPosSource(null);
+      }
+    };
     void refresh();
     window.addEventListener('focus', refresh);
-    return () => { active = false; window.removeEventListener('focus', refresh); };
+    return () => { revision++; window.removeEventListener('focus', refresh); };
   }, [transaction?.sourceId, transaction?.invoiceId]);
   const savingInvoice = React.useRef(false);
   const [companyTaxRate, setCompanyTaxRate] = useState<number | null>(null);
@@ -1009,12 +1016,14 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
         <p className="font-mono text-sm text-orange-700">{receiptNumber(transactionId)}</p>
         {posSource && balance ? <>
           <p className="font-semibold">{posSource.customerName}</p>
+          {balance.refunded > 0 && <span className="inline-block rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Refunded</span>}
           <dl className="space-y-2 tabular-nums">
             <div className="flex justify-between"><dt>Sale total</dt><dd>{money(toCents(posSource.total))}</dd></div>
-            <div className="flex justify-between"><dt>Already paid</dt><dd>{money(balance.paid)}</dd></div>
+            <div className="flex justify-between"><dt>{balance.adjusted ? 'Net received' : 'Already paid'}</dt><dd>{money(balance.paid)}</dd></div>
             <div className="flex justify-between border-t pt-2 font-semibold"><dt>{balance.due < 0 ? 'Credit' : 'Balance due'}</dt><dd>{money(Math.abs(balance.due))}</dd></div>
+            {balance.refunded > 0 && <div className="flex justify-between"><dt>Refunded</dt><dd>{money(balance.refunded)}</dd></div>}
           </dl>
-          <p className="text-sm text-gray-600">{balance.due === 0 ? 'Paid in full. No additional payment is needed.' :
+          <p className="text-sm text-gray-600">{balance.adjusted ? 'Refunds and disputes do not automatically reopen the invoice balance.' : balance.due === 0 ? 'Paid in full. No additional payment is needed.' :
             balance.paid ? 'The invoice will include the payments already recorded on this receipt.' : 'You can record payments on the invoice once it is created.'}</p>
         </> : <p role="status">{posSource === null ? 'Payment details unavailable. Check the invoice balance before taking payment.' : 'Checking payments…'}</p>}
       </div>

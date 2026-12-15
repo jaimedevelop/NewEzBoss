@@ -5,20 +5,22 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import { getEstimate } from '../../services/estimates';
 import type { EstimateData, EstimateWithId } from '../../services/estimates/estimates.types';
 import { primary } from './Editors';
-import { completeSale, defaultReceiptSettings, money, receiptPapers, toCents, updateTransaction } from './register';
+import { completeSale, defaultReceiptSettings, invoiceBalance, money, receiptPapers, toCents, updateTransaction } from './register';
 import type { ReceiptSettings, Transaction } from './register';
 
 const PaymentsTab = lazy(() => import('../estimates/components/estimateDashboard/paymentsTab/PaymentsTab'));
 const formatAmount = (amount: number) => money(toCents(amount));
+type InvoiceQrResult = { id: string; status: 'ready' | 'failed' };
 
-function InvoiceQr({ invoiceId, onReady }: { invoiceId: string; onReady: (id: string) => void }) {
+function InvoiceQr({ invoiceId, onResult }: { invoiceId: string; onResult: (result: InvoiceQrResult) => void }) {
   const [qr, setQr] = useState<string>();
   useEffect(() => {
     let active = true;
     async function load() {
       try {
-        const invoice = await getEstimate(invoiceId);
-        if (invoice?.emailToken && active) {
+        const invoice = await getEstimate(invoiceId, { cache: 'no-store' });
+        if (!invoice) throw new Error('Invoice unavailable');
+        if (invoice.emailToken && active) {
           const { toDataURL } = await import('qrcode');
           const url = new URL(`/client/estimate/${encodeURIComponent(invoice.emailToken)}`, window.location.origin);
           const image = await toDataURL(url.href, { width: 256, margin: 4 });
@@ -27,18 +29,18 @@ function InvoiceQr({ invoiceId, onReady }: { invoiceId: string; onReady: (id: st
             return;
           }
         }
+        if (active) onResult({ id: invoiceId, status: 'ready' });
       } catch {
-        // The receipt can still print if its optional invoice link is unavailable.
+        if (active) onResult({ id: invoiceId, status: 'failed' });
       }
-      if (active) onReady(invoiceId);
     }
     void load();
     return () => { active = false; };
-  }, [invoiceId, onReady]);
+  }, [invoiceId, onResult]);
 
   return qr && <figure className="pos-receipt-qr text-center">
-    <img src={qr} alt="Customer invoice QR code" className="mx-auto" onLoad={() => onReady(invoiceId)}
-      onError={() => { setQr(undefined); onReady(invoiceId); }} />
+    <img src={qr} alt="Customer invoice QR code" className="mx-auto" onLoad={() => onResult({ id: invoiceId, status: 'ready' })}
+      onError={() => { setQr(undefined); onResult({ id: invoiceId, status: 'failed' }); }} />
     <figcaption>Scan to view invoice</figcaption>
   </figure>;
 }
@@ -57,7 +59,8 @@ export default function ReceiptView({ order, transactionId, transaction, storage
     ((membership?.kind ?? accountKind) === 'owner' ? userProfile?.companyLogo : undefined));
   const company = membership?.companyName ?? ((membership?.kind ?? accountKind) === 'owner' ? userProfile?.company : undefined);
   const invoiceId = settings.showInvoiceQr ? transaction?.invoiceId : undefined;
-  const [readyInvoiceId, setReadyInvoiceId] = useState<string>();
+  const [qrResult, setQrResult] = useState<InvoiceQrResult>();
+  const [qrAttempt, setQrAttempt] = useState(0);
   const [source, setSource] = useState<EstimateWithId | null>(null);
   const [loading, setLoading] = useState(false);
   const [paymentError, setPaymentError] = useState('');
@@ -69,30 +72,38 @@ export default function ReceiptView({ order, transactionId, transaction, storage
     setLoading(true);
     setPaymentError('');
     try {
-      const document = await getEstimate(id);
+      const document = await getEstimate(id, { cache: 'no-store' });
       if (!document) throw new Error();
       if (token === request.current) setSource(document);
     } catch {
       if (token === request.current) {
         setSource(null);
-        setPaymentError('Could not load the payment record. Retry before recording another payment.');
+        setPaymentError('Could not load the payment record. Retry to print this receipt or manage payments.');
       }
     } finally {
       if (token === request.current) setLoading(false);
     }
   }
   useEffect(() => {
-    if (sourceId && (settings.showPayment || showRecords)) void loadPayments(sourceId);
-    return () => { request.current++; };
-  }, [sourceId, settings.showPayment, showRecords]);
+    if (!sourceId) return;
+    const refresh = () => void loadPayments(sourceId);
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      request.current++;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [sourceId]);
 
   async function openPayments() {
     if (!transaction || loading) return;
     if (sourceId) {
+      if (!showRecords) void loadPayments(sourceId);
       setShowRecords(!showRecords);
       return;
     }
     if (!storageKey) return;
+    setPaymentError('');
     setLoading(true);
     try {
       // Link browser-only saves once. Only PaymentsTab may create a payment here.
@@ -107,7 +118,11 @@ export default function ReceiptView({ order, transactionId, transaction, storage
     }
   }
   const approved = source?.payments?.filter(row => row.status === 'approved') ?? [];
-  const preparing = (invoiceId && invoiceId !== readyInvoiceId) || (settings.showPayment && loading);
+  const balance = source && invoiceBalance(source.total, approved);
+  const qrFailed = qrResult?.status === 'failed' && qrResult.id === invoiceId;
+  const preparing = loading || Boolean(sourceId && String(source?.id) !== sourceId && !paymentError) ||
+    Boolean(invoiceId && qrResult?.id !== invoiceId);
+  const printBlocked = preparing || Boolean(paymentError) || qrFailed;
   const receiptRef = useRef<HTMLElement>(null);
   const paper = settings.paper;
   useEffect(() => {
@@ -121,7 +136,7 @@ export default function ReceiptView({ order, transactionId, transaction, storage
     const prepareRoll = () => {
       cleanup();
       const receipt = receiptRef.current;
-      if (!receipt) return;
+      if (!receipt || receipt.hasAttribute('data-print-blocked')) return;
 
       printReceipt = receipt.cloneNode(true) as HTMLElement;
       printReceipt.classList.remove('pos-receipt--transaction', 'space-y-4');
@@ -153,9 +168,9 @@ export default function ReceiptView({ order, transactionId, transaction, storage
   }, [order, paper]);
 
   async function print() {
-    const image = document.querySelector<HTMLImageElement>('.pos-receipt-logo');
+    const image = receiptRef.current?.querySelector<HTMLImageElement>('.pos-receipt-logo');
     if (image) await image.decode().catch(() => undefined);
-    window.print();
+    if (receiptRef.current?.getAttribute('data-print-blocked') === null) window.print();
   }
 
   const controls = (
@@ -170,7 +185,10 @@ export default function ReceiptView({ order, transactionId, transaction, storage
       {paymentError && <p role="alert" className="w-full text-sm text-red-700">{paymentError}
         {sourceId && <button className="ml-2 underline" onClick={() => loadPayments(sourceId)}>Retry</button>}
       </p>}
-      {order && <button type="button" className={primary} disabled={Boolean(preparing)} onClick={() => void print()}>
+      {qrFailed && <p role="alert" className="w-full text-sm text-red-700">Could not load the invoice QR code.
+        <button className="ml-2 underline" onClick={() => { setQrResult(undefined); setQrAttempt(attempt => attempt + 1); }}>Retry QR code</button>
+      </p>}
+      {order && <button type="button" className={primary} disabled={printBlocked} onClick={() => void print()}>
         {preparing ? 'Preparing receipt…' : 'Print'}
       </button>}
       {order && <p className="w-full text-sm text-slate-600">Paper size: {receiptPapers[settings.paper]}</p>}
@@ -178,13 +196,14 @@ export default function ReceiptView({ order, transactionId, transaction, storage
   );
 
   const receipt = (
-    <main ref={receiptRef} data-receipt-spacing={settings.sectionSpacing} className={`pos-receipt pos-receipt--${settings.paper}${transactionId ? ' pos-receipt--transaction' : ''} mx-auto max-w-lg space-y-4 rounded-xl border bg-white p-4 sm:p-6`}>
+    <main ref={receiptRef} data-print-blocked={printBlocked ? true : undefined} data-receipt-spacing={settings.sectionSpacing} className={`pos-receipt pos-receipt--${settings.paper}${transactionId ? ' pos-receipt--transaction' : ''} mx-auto max-w-lg space-y-4 rounded-xl border bg-white p-4 sm:p-6`}>
       {!transactionId && controls}
       <header className="pos-receipt-heading">
         {logo && <img src={logo} alt={company ?? 'Company logo'} className="pos-receipt-logo" />}
         {company && <p className="font-semibold">{company}</p>}
         <h1 className="text-xl font-bold">{transactionId ? 'Transaction Receipt' : 'Current Order Receipt'}</h1>
         {transactionId && <div className="font-mono text-sm">{receiptNumber(transactionId)}</div>}
+        {Boolean(balance?.refunded) && <span className="inline-block rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Refunded</span>}
       </header>
       {order ? <>
         {transactionId && <address className="break-words text-sm not-italic">
@@ -207,13 +226,16 @@ export default function ReceiptView({ order, transactionId, transaction, storage
           <div className="pos-receipt-row"><dt>Tax ({order.taxRate}%)</dt><dd>{formatAmount(order.tax)}</dd></div>
           <div className="pos-receipt-row pos-receipt-total border-t pt-2 font-bold"><dt>Total</dt><dd>{formatAmount(order.total)}</dd></div>
           {settings.showPayment && approved.map(payment => <div key={payment.id} className="pos-receipt-row">
-            <dt>Paid - {payment.method}</dt><dd>{formatAmount(payment.amount)}</dd>
+            <dt>{payment.netReceivedCents != null && payment.netReceivedCents !== toCents(payment.amount) ? 'Net received' : 'Paid'} - {payment.method}</dt><dd>{money(payment.netReceivedCents ?? toCents(payment.amount))}</dd>
           </div>)}
+          {settings.showPayment && balance && balance.refunded > 0 && <div className="pos-receipt-row">
+            <dt>Refunded</dt><dd>{money(balance.refunded)}</dd>
+          </div>}
           {settings.showPayment && !sourceId && transaction?.payment && <div className="pos-receipt-row">
             <dt>Paid - {transaction.payment.method}</dt><dd>{formatAmount(order.total)}</dd>
           </div>}
         </dl>
-        {invoiceId && <InvoiceQr key={invoiceId} invoiceId={invoiceId} onReady={setReadyInvoiceId} />}
+        {invoiceId && <InvoiceQr key={invoiceId + ':' + qrAttempt} invoiceId={invoiceId} onResult={setQrResult} />}
       </> : <p role="status">This receipt is no longer available.</p>}
     </main>
   );

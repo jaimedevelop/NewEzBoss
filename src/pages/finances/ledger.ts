@@ -16,7 +16,7 @@ export const columns = [
 ] as const;
 export type Field = typeof columns[number][0];
 export type RowData = Record<Field, string>;
-export interface PaymentSummary { paid: number; total: number; status: 'unpaid' | 'partial' | 'paid'; payments: { method: string; amount: number; date: string }[] }
+export interface PaymentSummary { paid: number; refunded?: number; total: number; status: 'unpaid' | 'partial' | 'paid'; payments: { method: string; amount: number; date: string }[] }
 export interface LedgerRow { posRequestId?: string | null; receiptOnly?: boolean; paymentSummary?: PaymentSummary | null; id: string; data: RowData; version: number; estimateId?: string | null; invoiceId?: string | null }
 export const emptyData = (): RowData => Object.fromEntries(columns.map(([key]) => [key, ''])) as RowData;
 export interface ImportSheet { name: string; headers: string[]; rows: string[][] }

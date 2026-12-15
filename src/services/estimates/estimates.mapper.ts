@@ -120,6 +120,8 @@ export interface ApiPaymentRow {
   id: number;
   estimateId: number;
   amount: number | string;
+  netReceivedCents?: number | string | null;
+  refundedCents?: number | string | null;
   date: string;
   method: string;
   notes?: string | null;
@@ -350,6 +352,8 @@ export const apiDocumentToDocument = (row: ApiDocumentRow): EstimateDocument => 
 export const apiPaymentToPayment = (row: ApiPaymentRow): PaymentRecord => ({
   id: String(row.id),
   amount: num(row.amount),
+  netReceivedCents: row.netReceivedCents == null ? undefined : num(row.netReceivedCents),
+  refundedCents: row.refundedCents == null ? undefined : num(row.refundedCents),
   date: row.date,
   method: row.method as PaymentRecord['method'],
   notes: row.notes ?? undefined,

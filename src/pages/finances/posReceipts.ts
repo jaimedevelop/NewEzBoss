@@ -16,7 +16,8 @@ export function mergePosReceipts(rows: LedgerRow[], ids: Map<string, string>, sa
         sale.sourceEstimateId || sale.issuedInvoiceId || sale.invoiceNumber) continue;
     const payments = (sale.payments ?? []).filter(p => p.status === 'approved')
       .sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id)
-      .map(p => ({ amount: Number(p.amount), method: p.method, date: p.date }));
+      .map(p => ({ amount: p.netReceivedCents == null ? Number(p.amount) : Number(p.netReceivedCents) / 100,
+        refunded: Number(p.refundedCents ?? 0), method: p.method, date: p.date }));
     if (!payments.length) continue;
     const cents = payments.reduce((sum, p) => sum + Math.round(p.amount * 100), 0);
     const total = Number(sale.total);
@@ -29,6 +30,7 @@ export function mergePosReceipts(rows: LedgerRow[], ids: Map<string, string>, sa
         invoiceValue: '', payment: '', paymentMethod: '', paymentDate: '', jobCompletionDate: '', agent: '',
       },
       paymentSummary: { payments, total, paid: cents / 100,
+        refunded: payments.reduce((sum, payment) => sum + payment.refunded, 0) / 100,
         status: cents <= 0 ? 'unpaid' : cents < Math.round(total * 100) ? 'partial' : 'paid' },
     });
     linked.add(estimateId);

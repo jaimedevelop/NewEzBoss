@@ -95,27 +95,28 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   };
 
   const navigation = [
+    { name: 'Attendance', href: '/attendance', icon: ClipboardList, key: 'attendance' },
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, key: 'dashboard' },
     { name: 'Estimates', href: '/estimates', icon: EstimateWritingIcon, key: 'estimates' },
     { name: 'Projects', href: '/projects', icon: FolderOpen, key: 'projects' },
     { name: 'Inventory', href: '/inventory', icon: InventoryPackingIcon, key: 'inventory' },
     { name: 'Collections', href: '/collections', icon: LayoutList, key: 'collections' },
     { name: 'Work Orders', href: '/work-orders', icon: ClipboardList, key: 'work-orders' },
-    { name: 'Claims', href: '/claims', icon: Wrench, key: 'estimates' },
+    { name: 'Claims', href: '/claims', icon: Wrench, key: 'claims' },
     { name: 'Finances', href: '/finances', icon: DollarSign, key: 'finances' },
     { name: 'Purchasing', href: '/purchasing', icon: ShoppingCart, key: 'purchasing' },
     { name: 'People', href: '/people', icon: User, key: ['employees', 'clients'] },
-    { name: 'Point of Sale', href: '/point-of-sale', icon: Receipt, key: 'estimates' },
+    { name: 'Point of Sale', href: '/point-of-sale', icon: Receipt, key: 'point-of-sale' },
     { name: 'Access Control', href: '/access-control', icon: ShieldCheck, key: 'access-control' },
     { name: 'Browser', href: '/browser', icon: Search, key: 'browser' },
     { name: 'Client Requests', href: '/estimate-requests', icon: ClipboardList, key: 'estimate-requests' },
     ...(isSuperuser ? [{name:'Reports',href:'/reports',icon:Bug,key:'reports'}] : []),
     { name: 'Database Management', href: '/database-management', icon: Database, key: 'database-management' },
-  ].filter((item) => item.key === 'reports' ? isSuperuser : item.key === 'browser'
+  ].filter((item) => item.key === 'attendance' ? canAccessPage('attendance') && ((accountKind === 'employee' && canPerform('own:attendance')) || canPerform('read:employees')) : item.key === 'reports' ? isSuperuser : item.key === 'browser'
     ? activeMemberships.some(m => m.id === membershipId)
-    : item.href === '/claims' ? canAccessPage('estimates') && canPerform('read:estimates')
+    : item.key === 'claims' ? canAccessPage('claims') && canPerform('read:estimates')
     : item.key === 'estimate-requests'
-      ? canAccessPage('estimates') && canPerform('read:estimate-requests')
+      ? canAccessPage('estimate-requests') && canPerform('read:estimate-requests')
       : canAccessPage(item.key));
 
   const isActive = (path: string) => {

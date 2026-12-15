@@ -1,10 +1,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {build}=require('esbuild');
-async function setup(){
+async function setup(provider = 'auth0', fetch){
  const state={subject:'admin',popup:0,fresh:0};
  const sdk={getUser:async()=>({sub:state.subject}),getTokenWithPopup:async options=>{state.popup++;state.options=options;return 'fresh-token';},getTokenSilently:async()=>{state.fresh++;throw new Error('Silent refresh must not replace the popup token');}};
- const {outputFiles}=await build({entryPoints:['src/services/security/adminStepUp.ts'],bundle:true,write:false,format:'iife',globalName:'stepup',plugins:[{name:'sdk',setup(b){b.onResolve({filter:/apiAuth$/},()=>({path:'sdk',namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:'export const getAuth0Client=()=>globalThis.sdk;'}));}}]});
- const ctx=vm.createContext({sdk,Headers,Response,Error});vm.runInContext(outputFiles[0].text,ctx);return {...ctx.stepup,state,sdk};
+ const {outputFiles}=await build({entryPoints:['src/services/security/adminStepUp.ts'],bundle:true,write:false,format:'iife',globalName:'stepup',define:{'import.meta.env':JSON.stringify({VITE_AUTH_PROVIDER:provider})},plugins:[{name:'sdk',setup(b){b.onResolve({filter:/apiAuth$/},()=>({path:'sdk',namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:'export const getAuth0Client=()=>globalThis.sdk;'}));}}]});
+ const ctx=vm.createContext({sdk,Headers,Response,Error,AbortSignal,fetch});vm.runInContext(outputFiles[0].text,ctx);return {...ctx.stepup,state,sdk};
 }
 const denial=()=>new Response(JSON.stringify({code:'ADMIN_STEP_UP_REQUIRED'}),{status:403});
 test('admin action waits for explicit verification, bypasses token cache and retries its original body once',async()=>{
@@ -43,6 +43,30 @@ test('verification failures have safe actionable messages',async()=>{
  assert.match(s.adminVerificationMessage({error:'popup_open_error'}),/Allow popups/);
  assert.match(s.adminVerificationMessage({error:'access_denied'}),/Auth0 denied/);
  assert(!s.adminVerificationMessage({error_description:'secret-token'}).includes('secret-token'));
+});
+
+test('a missing passkey gives enrollment instructions and never replays the admin request', async () => {
+ const authPaths = [];
+ const s = await setup('better-auth', async path => {
+  authPaths.push(path);
+  return path.endsWith('/get-session')
+   ? Response.json({ user: { id: 'admin' }, session: { id: 'session' } })
+   : Response.json({ code: 'ADMIN_PASSKEY_REQUIRED' }, { status: 403 });
+ });
+ s.installAdminStepUpPresenter(async action => {
+  try {
+   return await action();
+  } catch (error) {
+   throw new Error(s.adminVerificationMessage(error));
+  }
+ });
+ let requests = 0;
+ await assert.rejects(s.adminFetch('/api/roles', { method: 'DELETE' }, async () => {
+  requests++;
+  return denial();
+ }), /Add a passkey in Settings → Security/);
+ assert.equal(requests, 1);
+ assert.deepEqual(authPaths, ['/api/auth/get-session', '/api/auth/ezboss/admin/challenge']);
 });
 
 test('a late Access Control denial shares cancellation and explicit retry can verify', async () => {

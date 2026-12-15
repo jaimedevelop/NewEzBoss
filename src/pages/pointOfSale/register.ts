@@ -179,8 +179,10 @@ export async function issueSaleInvoice(source: { id: string | number; issuedInvo
   }
 }
 
-export function invoiceBalance(total: number, payments: Pick<PaymentRecord, 'amount' | 'status'>[] = []) {
-  const paid = payments.reduce((sum, payment) =>
-    payment.status === 'approved' ? sum + toCents(payment.amount) : sum, 0);
-  return { paid, due: toCents(total) - paid };
+export function invoiceBalance(total: number, payments: Pick<PaymentRecord, 'amount' | 'status' | 'netReceivedCents' | 'refundedCents'>[] = []) {
+  const approved = payments.filter(payment => payment.status === 'approved');
+  const gross = approved.reduce((sum, payment) => sum + toCents(payment.amount), 0);
+  const paid = approved.reduce((sum, payment) => sum + (payment.netReceivedCents ?? toCents(payment.amount)), 0);
+  const refunded = approved.reduce((sum, payment) => sum + (payment.refundedCents ?? 0), 0);
+  return { paid, due: toCents(total) - gross, refunded, adjusted: paid !== gross };
 }
