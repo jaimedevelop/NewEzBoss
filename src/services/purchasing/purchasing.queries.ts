@@ -1,5 +1,15 @@
 import { purchasingRequest, fromApi, type DatabaseResult } from './purchasing.api';
 import type { PurchaseOrderWithId, PurchaseOrderFilters, PurchaseOrderStats } from './purchasing.types';
+export function filterPurchaseOrders(rows: PurchaseOrderWithId[], filters?: PurchaseOrderFilters) {
+    const statuses = filters?.status ? (Array.isArray(filters.status) ? filters.status : [filters.status]) : null;
+    const result = rows.filter(po => (!statuses || statuses.includes(po.status)) && (!filters?.supplier || po.supplier === filters.supplier)
+      && (!filters?.dateFrom || (po.orderDate ?? '') >= filters.dateFrom) && (!filters?.dateTo || (po.orderDate ?? '') <= filters.dateTo)
+      && (!filters?.searchTerm || `${po.poNumber} ${po.estimateNumber} ${po.supplier}`.toLowerCase().includes(filters.searchTerm.toLowerCase())));
+    const field = filters?.sortBy ?? 'createdAt'; const direction = filters?.sortOrder === 'asc' ? 1 : -1;
+    result.sort((a, b) => direction * (field === 'total' ? a.total - b.total : String(a[field] ?? '').localeCompare(String(b[field] ?? ''))));
+    return result;
+}
+
 export async function getAllPurchaseOrders(filters?: PurchaseOrderFilters & { workOrderId?: string }): Promise<DatabaseResult<PurchaseOrderWithId[]>> {
   try {
     const rows: PurchaseOrderWithId[] = [];
@@ -8,12 +18,7 @@ export async function getAllPurchaseOrders(filters?: PurchaseOrderFilters & { wo
       rows.push(...page.purchaseOrders.map(fromApi));
       if (offset + page.purchaseOrders.length >= page.pagination.total || !page.purchaseOrders.length) break;
     }
-    const statuses = filters?.status ? (Array.isArray(filters.status) ? filters.status : [filters.status]) : null;
-    const result = rows.filter(po => (!statuses || statuses.includes(po.status)) && (!filters?.supplier || po.supplier === filters.supplier)
-      && (!filters?.dateFrom || (po.orderDate ?? '') >= filters.dateFrom) && (!filters?.dateTo || (po.orderDate ?? '') <= filters.dateTo)
-      && (!filters?.searchTerm || `${po.poNumber} ${po.estimateNumber} ${po.supplier}`.toLowerCase().includes(filters.searchTerm.toLowerCase())));
-    const field = filters?.sortBy ?? 'createdAt'; const direction = filters?.sortOrder === 'asc' ? 1 : -1;
-    result.sort((a, b) => direction * (field === 'total' ? a.total - b.total : String(a[field] ?? '').localeCompare(String(b[field] ?? ''))));
+    const result = filterPurchaseOrders(rows, filters);
     return { success: true, data: result };
   } catch (error) { return { success: false, error }; }
 }

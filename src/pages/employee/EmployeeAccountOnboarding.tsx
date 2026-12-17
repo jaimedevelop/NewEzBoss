@@ -182,10 +182,10 @@ export default function EmployeeAccountOnboarding() {
         <button className="secondary" type="button" disabled={busy} onClick={()=>void save(false)}>Save progress</button>
         <button className="primary" disabled={busy} type="submit">Finish profile</button>
       </form>
-    </>:<>
+    </>:!hasInvitationToken && !continuation && !error ? <p>Reopen the original invitation link in your email to join your company. If you just verified your email, you can also return to the original invitation tab and sign in.</p> : <>
       {error && <button className="secondary" disabled={busy} onClick={()=>{setError('');setInvitationAttempt(value=>value+1);}}>Try again</button>}
       {preview && <p>Join {preview.company || 'your company'} as {preview.position}.</p>}
-      {!isAuthenticated?<><button className="primary" disabled={!preview||busy} onClick={()=>authenticate(true)}>Create account</button><button className="secondary ml-3" disabled={!preview||busy} onClick={()=>authenticate()}>Sign in</button><p>Use email/password or Google when offered by the hosted sign-in page.</p></>:<>
+      {!isAuthenticated?<><p>New to EzBoss? Create an account with the email address that received this invitation. Already have an account? Sign in with that address.</p><button className="primary" disabled={!preview||busy} onClick={()=>authenticate(true)}>Create account</button><button className="secondary ml-3" disabled={!preview||busy} onClick={()=>authenticate()}>Sign in</button><p>After verifying your email, return here and choose Accept invitation and join company.</p></>:<>
         <p>Signed in as {user?.email}. Acceptance requires the verified email addressed by this invitation.</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button className="flex min-h-12 items-center justify-center rounded-lg border border-transparent bg-orange-600 px-4 py-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50" disabled={(!hasInvitationToken&&!continuation)||busy||user?.email_verified!==true} onClick={()=>void accept()}>Accept invitation and join company</button>

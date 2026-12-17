@@ -17,6 +17,7 @@ export {
 
 // Queries
 export {
+  filterPurchaseOrders,
   getAllPurchaseOrders,
   getPurchaseOrderById,
   getPurchaseOrdersByEstimate,

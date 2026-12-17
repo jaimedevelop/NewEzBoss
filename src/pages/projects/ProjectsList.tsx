@@ -51,7 +51,7 @@ const ProjectsList: React.FC = () => {
             } finally {
                 if (!controller.signal.aborted) setIsLoading(false);
             }
-        }, 200);
+        }, searchTerm ? 200 : 0);
         return () => {
             window.clearTimeout(timer);
             controller.abort();

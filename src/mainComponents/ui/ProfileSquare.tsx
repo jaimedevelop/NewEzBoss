@@ -8,6 +8,59 @@ import { authRequest } from '../../services/authClient';
 import { betterAuthEnabled, setCookieSignOutBarrier } from '../../services/authMode';
 import { clearAccountBrowserData } from '../../services/security/browserStorage';
 
+type Account = { id: string; email: string; image?: string | null };
+const avatarKey = (id: string) => 'ezboss:account-avatar:' + id.replace(/\|/g, '_');
+
+function savedAvatar(id: string) {
+  try { return sessionStorage.getItem(avatarKey(id)); } catch { return null; }
+}
+
+function AccountLabel({ email, image }: Pick<Account, 'email' | 'image'>) {
+  const text = useRef<HTMLSpanElement>(null);
+  const [failed, setFailed] = useState<string>();
+
+  useEffect(() => {
+    const line = text.current!;
+    const viewport = line.parentElement!;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let motion: Animation | undefined;
+    function measure() {
+      motion?.cancel();
+      const distance = line.scrollWidth - viewport.clientWidth;
+      if (distance <= 0 || reduced.matches) return;
+      const duration = Math.max(3000, distance * 55) + 3000;
+      const pause = 1500 / duration;
+      motion = line.animate([
+        { transform: 'translateX(0)', offset: pause },
+        { transform: `translateX(-${distance}px)`, offset: 1 - pause },
+        { transform: `translateX(-${distance}px)`, offset: 1 },
+      ], { duration, iterations: Infinity, direction: 'alternate', easing: 'linear' });
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(line);
+    reduced.addEventListener('change', measure);
+    return () => {
+      observer.disconnect();
+      reduced.removeEventListener('change', measure);
+      motion?.cancel();
+    };
+  }, [email]);
+
+  return (
+    <>
+      <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-600 text-xs font-semibold">
+        {image && image !== failed
+          ? <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setFailed(image)} className="h-full w-full object-cover" />
+          : email.charAt(0).toUpperCase()}
+      </span>
+      <span title={email} className="min-w-0 flex-1 overflow-hidden motion-reduce:overflow-x-auto">
+        <span ref={text} className="block w-max whitespace-nowrap">{email}</span>
+      </span>
+    </>
+  );
+}
+
 interface Props {
   onSignOut: () => void;
   signingOut: boolean;
@@ -21,7 +74,7 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
   const fullName = [userProfile?.firstName, userProfile?.lastName].filter(Boolean).join(' ');
   const name = fullName || myPermissions?.displayName || currentUser?.displayName || '';
   const email = myPermissions?.email || currentUser?.email || '';
-  const [accounts, setAccounts] = useState<{ id: string; email: string }[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -61,6 +114,17 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
         ? 'This browser already has 10 accounts.' : 'Could not change accounts. Try again.');
     }
   }
+
+  // Uploaded EzBoss photos live outside the identity provider.
+  const photo = userProfile?.profilePictureUrl;
+  const uid = currentUser?.uid;
+  useEffect(() => {
+    if (!betterAuthEnabled || !uid || !userProfile) return;
+    try {
+      if (photo) sessionStorage.setItem(avatarKey(uid), photo);
+      else sessionStorage.removeItem(avatarKey(uid));
+    } catch { /* Storage may be unavailable in private browsing. */ }
+  }, [uid, photo, userProfile]);
 
   function dismiss() {
     setOpen(false);
@@ -134,11 +198,12 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
                 disabled={busy || signingOut}
                 className="flex w-full items-center justify-between gap-2 rounded-lg p-2 text-left hover:bg-slate-700"
                 onClick={() => index === 0 ? dismiss() : changeAccount(account.id)}>
-                <span className="min-w-0 break-words">{account.email}</span>
+                <AccountLabel email={account.email}
+                  image={(index === 0 ? photo : savedAvatar(account.id)) || account.image} />
                 {index === 0 && <Check size={16} className="shrink-0 text-orange-400" />}
               </button>
             ))}
-            {!accounts.length && !error && <div className="break-words p-2">{betterAuthEnabled ? 'Loading accounts…' : email || name}</div>}
+            {!accounts.length && !error && <div className="flex items-center gap-2 p-2">{betterAuthEnabled ? 'Loading accounts…' : <AccountLabel email={email || name} image={photo} />}</div>}
             {error && <div role="alert" className="p-2 text-red-300">{error}</div>}
             {betterAuthEnabled && <button type="button" disabled={busy || signingOut || !accounts.length}
               onClick={() => changeAccount()} className="w-full rounded-lg p-2 text-left text-orange-300 hover:bg-slate-700">

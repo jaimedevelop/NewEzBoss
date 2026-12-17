@@ -20,14 +20,14 @@ test('profile actions support hover, keyboard and touch', async () => {
         export const clearAccountBrowserData=()=>{};
         export const setCookieSignOutBarrier=()=>{};
         export const authRequest=async (_,body)=>{
-          if(body.action==='list')return ['One','Two'].map(id=>({id,email:id+'@example.com'}));
+          if(body.action==='list')return ['One','Two'].map(id=>({id,email:id==='Two'?'Two.very.long.account.address@example.com':'One@x.io'}));
           window.result=body.id || body.action;
           return new Promise(()=>{});
         };
         export const BugReportButton = () => null;
         export const useNavigate = () => path => window.result=path;
         export const useAuthContext = () => ({canAccessPage:()=>true,
-          currentUser:{displayName:'Alex'}});
+          currentUser:{displayName:'Alex'}, userProfile:{profilePictureUrl:'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='}});
       `}));
     }}],
   });
@@ -36,7 +36,7 @@ test('profile actions support hover, keyboard and touch', async () => {
     for (const mode of ['mouse','keyboard','touch']) {
       const page = await browser.newPage({hasTouch:mode==='touch'});
       page.setDefaultTimeout(2500);
-      await page.setContent('<style>.invisible{visibility:hidden}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0}.top-full{top:100%}.opacity-0{opacity:0}button{height:60px}</style><main></main>');
+      await page.setContent('<style>[title]{display:block;overflow:hidden;width:130px}[title]>span{display:block;white-space:nowrap;width:max-content}.invisible{visibility:hidden}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0}.top-full{top:100%}.opacity-0{opacity:0}button{height:60px}</style><main></main>');
       await page.addScriptTag({content:outputFiles[0].text});
       const profile = page.getByText('Alex');
       await profile.waitFor();
@@ -48,6 +48,19 @@ test('profile actions support hover, keyboard and touch', async () => {
       if (mode==='touch') await toggle.tap();
       else await toggle.click();
       await page.getByText('Two').waitFor();
+      await page.waitForFunction(()=>document.querySelector('[title^="Two"] span')?.getAnimations().length===1);
+      assert.equal(await page.locator('[title^="One"] span').evaluate(el=>el.getAnimations().length),0);
+      assert.equal(await page.locator('[aria-current=true] img').count(),1);
+      const motion = await page.locator('[title^="Two"] span').evaluate(el=>{
+        const anim=el.getAnimations()[0];
+        anim.pause();
+        const duration=anim.effect.getTiming().duration;
+        return [0,1,2].map(n=>{
+          anim.currentTime=n*duration;
+          return Math.round(el.getBoundingClientRect().right-el.parentElement.getBoundingClientRect().right);
+        });
+      });
+      assert.ok(motion[0]>0 && motion[1]===0 && motion[2]===motion[0]);
       if (mode==='keyboard') {
         await page.keyboard.press('Escape');
         await page.getByText('Two').waitFor({state:'hidden'});

@@ -45,6 +45,13 @@ export function cookieSignOutBarrier() {
 }
 export function setCookieSignOutBarrier(value:boolean) {
   localSignOut=value;
+  if (value) {
+    try {
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith('ezboss:account-avatar:')) sessionStorage.removeItem(key);
+      }
+    } catch { /* Session storage is optional. */ }
+  }
   try{if(value)localStorage.setItem(SIGN_OUT_KEY,'1');else localStorage.removeItem(SIGN_OUT_KEY);localStorage.setItem('ezboss.cookie.identityEpoch',crypto.randomUUID());}catch{/* In-memory barrier still blocks the current page. */}
   window.dispatchEvent(new Event('ezboss:cookie-identity'));
 }

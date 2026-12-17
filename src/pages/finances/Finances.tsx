@@ -69,12 +69,14 @@ export default function Finances() {
     let loaded = false;
     let pending: AbortController | undefined;
     const loadRows = async (signal: AbortSignal) => {
+      const register = canReadSales ? import('../pointOfSale/register').catch(() => null) : null;
       const rows = await request<LedgerRow[]>('/finance-records', { signal });
       if (!canReadSales) return { rows };
       try {
-        const { readRegister } = await import('../pointOfSale/register');
+        const module = await register;
+        if (!module) return { rows, receiptsUnavailable: true };
         const ids = new Map<string, string>();
-        for (const sale of readRegister(storageKey).transactions ?? []) {
+        for (const sale of module.readRegister(storageKey).transactions ?? []) {
           if (sale.sourceId) ids.set(String(sale.sourceId), sale.requestId);
         }
         if (!ids.size) return { rows };

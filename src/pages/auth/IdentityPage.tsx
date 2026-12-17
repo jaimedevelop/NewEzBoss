@@ -94,7 +94,7 @@ export default function IdentityPage({mode}:{mode:Mode}) {
  useEffect(()=>{if(mode==='reset-password' && resetToken)window.history.replaceState({},'',window.location.pathname+suffix);},[mode,resetToken,suffix]);
  useEffect(()=>{if(error)errorRef.current?.focus();},[error]);
  useEffect(()=>{if(!resendAfter)return;const timer=setTimeout(()=>setResendAfter(0),Math.max(0,resendAfter-Date.now()));return()=>clearTimeout(timer);},[resendAfter]);
- async function finish(){const current=await authRequest('/get-session');if(!current?.session?.id)throw new Error('Sign in again to continue.');setCookieSignOutBarrier(false);await authClient.getSession();if(mode!=='consent' && config?.termsVersion){const status=await authRequest('/ezboss/status',{});if(!status.legalAccepted){window.location.assign('/auth/consent'+suffix);return;}}window.location.replace(next);}
+ async function finish(){const current=await authRequest('/get-session');if(!current?.session?.id)throw new Error('Sign in again to continue.');setCookieSignOutBarrier(false);if(mode!=='consent' && config?.termsVersion){const status=await authRequest('/ezboss/status',{});if(!status.legalAccepted){window.location.assign('/auth/consent'+suffix);return;}}window.location.replace(next);}
  async function submit(event:FormEvent){
   event.preventDefault();if(submitting.current)return;submitting.current=true;setBusy(true);setError('');setMessage('');
   try{

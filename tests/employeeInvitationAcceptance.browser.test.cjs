@@ -23,9 +23,9 @@ test('invitation confirmation survives account refresh and reload and stays scop
     bundle:true, write:false, format:'iife', jsx:'automatic',
     define:{'import.meta.env.VITE_API_URL':'"https://api.test"'},
     plugins:[{name:'session-mocks',setup(b){
-      b.onResolve({filter:/^@auth0\/auth0-react$|contexts\/AuthContext$/},a=>({path:a.path,namespace:'mock'}));
-      b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path.includes('auth0')?
-        `export const useAuth0=()=>({isAuthenticated:true,user:{sub:window.subject,email:'employee@example.com',email_verified:true},getAccessTokenSilently:async()=> 'token',logout:async()=>{},loginWithRedirect:async()=>{}})`:
+      b.onResolve({filter:/contexts\/IdentityAuth$|services\/authClient$|services\/authMode$|contexts\/AuthContext$/},a=>({path:a.path,namespace:'mock'}));
+      b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path.endsWith('authMode')?'export const betterAuthEnabled=true':a.path.endsWith('authClient')?'export const authRequest=async()=>({})':a.path.endsWith('IdentityAuth')?
+        `export const useIdentityAuth=()=>({isAuthenticated:!window.signedOut,user:{sub:window.subject,email:'employee@example.com',email_verified:true},getAccessTokenSilently:async()=> 'token',logout:async()=>{},loginWithRedirect:async options=>{window.redirect=options}})`:
         `export const useAuthContext=()=>({accountKind:window.kind,completeOnboarding:()=>window.refresh()})`}));
     }}],
   });
@@ -34,6 +34,18 @@ test('invitation confirmation survives account refresh and reload and stays scop
     const page=await browser.newPage();
     await page.route('https://app.test/**',r=>r.fulfill({body:'<div id="root"></div>',contentType:'text/html'}));
     await page.goto('https://app.test/employee-account');
+    for(const width of [390,1280]){
+      await page.setViewportSize({width,height:840});
+      await page.goto('https://app.test/employee-account?width='+width+'#token=first-invite');
+      await page.evaluate(()=>{window.signedOut=true});
+      await page.addScriptTag({content:outputFiles[0].text});
+      await page.getByText(/New to EzBoss/).waitFor();
+      await page.getByRole('button',{name:'Create account'}).click();
+      assert.equal(await page.evaluate(()=>window.redirect.authorizationParams.screen_hint),'signup');
+      assert.equal(await page.evaluate(()=>window.redirect.appState.returnTo),'/employee-account');
+      assert.equal(await page.evaluate(()=>sessionStorage.getItem('ezboss.employee.continuation')),'new-invitation');
+    }
+    await page.goto('https://app.test/employee-account?fresh');
     await page.evaluate(()=>sessionStorage.setItem('ezboss.employee.continuation','invitation-a'));
     await page.addScriptTag({content:outputFiles[0].text});
     await page.getByRole('button',{name:'Accept invitation and join company'}).click();

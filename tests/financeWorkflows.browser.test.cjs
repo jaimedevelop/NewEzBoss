@@ -28,7 +28,7 @@ for(const width of [1280,390])test(`Real finance pages without Firebase: account
  };
  const root=createRoot(document.getElementById('root'));window.view='bank';const estimate={id:'1',estimateNumber:'E-1',estimateState:'draft',type:'estimate',customerName:'Client',createdDate:'2026-11-02',accountId:'archive',lineItems:[],groups:[],paymentSchedule:{entries:[]},pictures:[],documents:[],total:0,subtotal:0,discount:0,tax:0,status:'draft'};
  window.render=()=>root.render(<BrowserRouter>{window.view==='bank'?<Bank/>:window.view==='calendar'?<Calendar/>:<EstimateTab estimate={estimate} onUpdate={()=>{}}/>}</BrowserRouter>);window.render();setCompanySession('owner');window.render();
- `},bundle:true,write:false,jsx:'automatic',format:'iife',define:{'import.meta.env':JSON.stringify({VITE_API_URL:'https://api.test'})},plugins:[{name:'fixture',setup(b){
+ `},bundle:true,loader:{'.css':'empty'},write:false,jsx:'automatic',format:'iife',define:{'import.meta.env':JSON.stringify({VITE_API_URL:'https://api.test'})},plugins:[{name:'fixture',setup(b){
  b.onResolve({filter:/contexts\/AuthContext$/},()=>({path:'auth',namespace:'fixture'}));b.onResolve({filter:/apiAuth$/},()=>({path:'token',namespace:'fixture'}));b.onResolve({filter:/bank\/pdfParser$/},()=>({path:'parser',namespace:'fixture'}));
  b.onResolve({filter:/\.\.\/ezboss-api\/src\/services\/financeImport$/},()=>({path:'unused',namespace:'fixture'}));
  b.onResolve({filter:/\?url$/},()=>({path:'worker',namespace:'fixture'}));
