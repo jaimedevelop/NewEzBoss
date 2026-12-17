@@ -143,3 +143,9 @@
 .ez-google-sign-in:hover:not(:disabled) {
   border-color: #1f1f1f;
 }
+
+.ez-password-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+}

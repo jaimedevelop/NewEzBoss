@@ -5,14 +5,14 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
  const script=outputFiles[0].text,css=await readFile('src/mainComponents/auth/auth.css','utf8'),logo=await readFile('public/EzBossLogo.png');
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  try{for(const width of [320,375,390,768,1280]){
-  const context=await browser.newContext({viewport:{width,height:900}}),page=await context.newPage(),errors=[],requests=[];let pendingIdentity=true,migrations=0;let termsVersion="fixture-1",googleSession=false,legalAccepted=false,configUnavailable=false,sessionUnavailable=false,rateLimitOnce=false,recoveredSession;page.on('pageerror',e=>errors.push(e.message));
+  const context=await browser.newContext({viewport:{width,height:900}}),page=await context.newPage(),errors=[],requests=[];let migrationEligible=true,pendingIdentity=true,migrations=0;let termsVersion="fixture-1",googleSession=false,legalAccepted=false,configUnavailable=false,sessionUnavailable=false,rateLimitOnce=false,recoveredSession;page.on('pageerror',e=>errors.push(e.message));
   let signOutRetryAt;
   await page.route('**/*',async route=>{const url=new URL(route.request().url());
    if(url.pathname.startsWith('/api/auth/')){
     requests.push(url.pathname);
     if(url.pathname.endsWith('/ezboss/config') && configUnavailable)return route.fulfill({status:503,headers:{'X-EzBoss-Request-Id':'config-outage-id'},json:{}});
-    if(url.pathname.endsWith('/ezboss/config'))return route.fulfill({json:{appOrigin:url.origin,providers:["google"],googleMigrationEnabled:true,termsVersion,privacyVersion:'fixture-1',termsURL:url.origin+'/legal/terms',privacyURL:url.origin+'/legal/privacy'}});
-    if(url.pathname.endsWith('/ezboss/status'))return route.fulfill({json:{legalAccepted}});
+    if(url.pathname.endsWith('/ezboss/config'))return route.fulfill({json:{appOrigin:url.origin,providers:["google"],googleMigrationEnabled:true,googleSignupEnabled:true,termsVersion,privacyVersion:'fixture-1',termsURL:url.origin+'/legal/terms',privacyURL:url.origin+'/legal/privacy'}});
+    if(url.pathname.endsWith('/ezboss/status'))return route.fulfill({json:{legalAccepted,migrationEligible}});
     if(url.pathname.endsWith('/sign-out')){
      if(!signOutRetryAt){
       signOutRetryAt=Date.now()+2000;
@@ -79,6 +79,21 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
     await page.waitForURL('**/projects',{timeout:10000});
     termsVersion='fixture-1';
     assert.equal(migrations,1);
+    googleSession=false;
+    migrationEligible=false;
+    await page.goto('http://localhost:5173/signup?returnTo=%2Femployee-account');
+    const signupRequest=page.waitForRequest(req=>req.url().endsWith('/api/auth/sign-in/social'));
+    await page.getByRole('button',{name:'Continue with Google'}).click();
+    const signupBody=(await signupRequest).postDataJSON();
+    assert.equal(signupBody.requestSignUp,true);
+    assert.equal(signupBody.additionalData.ezbossSignup,true);
+    assert.equal(new URL(signupBody.callbackURL).searchParams.get('returnTo'),'/employee-account');
+    googleSession=true;
+    pendingIdentity=true;
+    await page.goto(signupBody.callbackURL);
+    await page.waitForURL('**/auth/consent?returnTo=%2Femployee-account',{timeout:10000});
+    assert.equal(migrations,1);
+    pendingIdentity=false;
     googleSession=false;
     configUnavailable=true;
     await page.goto('http://localhost:5173/auth/consent?returnTo=%2F');
@@ -183,7 +198,13 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
    assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('fixture password')),false);
    assert.ok(requests.some(path=>path.endsWith('/sign-in/email')));
    await page.goto('http://localhost:5173/signup');await page.getByLabel('Full name',{exact:true}).fill('Fixture User');await page.getByLabel('Email',{exact:true}).fill('fixture@example.test');
-   await page.getByLabel('Password',{exact:true}).fill('fixture password 123');await page.getByLabel('Confirm password',{exact:true}).fill('different password');await page.getByRole('checkbox').check();
+   await page.getByRole('button',{name:'Continue with Google'}).waitFor();
+   await page.getByRole('button',{name:'Show confirm password'}).click();
+   const confirmation=page.getByLabel('Confirm password',{exact:true});
+   assert.equal(await confirmation.getAttribute('type'),'text');
+   assert.equal(await passwordField.getAttribute('type'),'password');
+   if(width===1280)assert.equal((await passwordField.boundingBox()).y,(await confirmation.boundingBox()).y);
+   await page.getByLabel('Password',{exact:true}).fill('Fixture password 123!');await page.getByLabel('Confirm password',{exact:true}).fill('different password');await page.getByRole('checkbox').check();
    await page.getByRole('button',{name:'Create account',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(requests.filter(path=>path.endsWith('/sign-up/email')).length,0);
    await page.goto('http://localhost:5173/forgot-password');await page.getByLabel('Email',{exact:true}).fill('unknown@example.test');await page.getByRole('button',{name:'Send recovery link'}).click();
    await page.getByText('If this address can be used for recovery, an email will arrive shortly.').waitFor();
