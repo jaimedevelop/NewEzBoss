@@ -155,13 +155,13 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           {/* Header */}
           <div className="relative bg-slate-800 flex-shrink-0 min-h-32 flex flex-col justify-center">
             <button
-              className="lg:hidden absolute top-2 left-2 text-gray-400 hover:text-white transition-colors duration-200"
+              className="lg:hidden absolute z-30 top-2 left-2 text-gray-400 hover:text-white transition-colors duration-200"
               onClick={() => setSidebarOpen(false)}
               aria-label="Close sidebar"
             >
               <X className="h-6 w-6" />
             </button>
-            <ProfileSquare />
+            <ProfileSquare key={String(sidebarOpen)} onSignOut={handleSignOut} signingOut={isSigningOut} />
             {activeMemberships.length > 1 && (
               <Dropdown
                 aria-label="Company"
@@ -238,7 +238,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 className="w-full mt-2 group flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-all duration-200 text-red-500 hover:bg-slate-800 hover:text-red-400 border-2 border-red-600 hover:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <LogOut className="mr-3 h-5 w-5 transition-colors duration-200 text-red-500 group-hover:text-red-400" />
-                {isSigningOut ? 'Signing out...' : 'Sign Out'}
+                {isSigningOut ? 'Signing out...' : 'Sign out of all accounts'}
               </button>
             </div>
           </nav>
