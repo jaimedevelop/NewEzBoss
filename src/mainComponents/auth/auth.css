@@ -149,3 +149,32 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   gap: 12px;
 }
+
+.ez-password-pair:not(:has(input[aria-describedby="signup-password-help"]:focus)) + #signup-password-help {
+  display: none;
+}
+
+.ez-password-rules {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ez-password-rules li {
+  color: #b42318;
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 8px;
+}
+
+.ez-password-rules svg {
+  justify-self: center;
+  align-self: start;
+  margin-top: 4px;
+}
+
+.ez-password-rules li.met {
+  color: #197455;
+}
+
+.ez-signup-prompt { width: 100%; text-align: center; }
