@@ -21,7 +21,7 @@ test('profile actions support hover, keyboard and touch', async () => {
         export const setCookieSignOutBarrier=()=>{};
         export const authRequest=async (_,body)=>{
           if(body.action==='list')return ['One','Two'].map(id=>({id,email:id==='Two'?'Two.very.long.account.address@example.com':'One@x.io'}));
-          window.result=body.id || body.action;
+          window.result=body.action==='remove' ? 'remove:'+ (body.id || 'active') : body.id || body.action;
           return new Promise(()=>{});
         };
         export const BugReportButton = () => null;
@@ -33,14 +33,14 @@ test('profile actions support hover, keyboard and touch', async () => {
   });
   const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
   try {
-    for (const mode of ['mouse','keyboard','touch']) {
+    for (const mode of ['mouse','keyboard','touch','remove','single','hover']) {
       const page = await browser.newPage({hasTouch:mode==='touch'});
       page.setDefaultTimeout(2500);
       await page.setContent('<style>[title]{display:block;overflow:hidden;width:130px}[title]>span{display:block;white-space:nowrap;width:max-content}.invisible{visibility:hidden}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0}.top-full{top:100%}.opacity-0{opacity:0}button{height:60px}</style><main></main>');
       await page.addScriptTag({content:outputFiles[0].text});
       const profile = page.getByText('Alex');
       await profile.waitFor();
-      if (mode==='mouse') await profile.hover();
+      if (!['keyboard','touch'].includes(mode)) await profile.hover();
       if (mode==='touch') await profile.tap();
       if (mode==='keyboard') { await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); }
       const toggle = page.getByText('Switch Account');
@@ -66,9 +66,21 @@ test('profile actions support hover, keyboard and touch', async () => {
         await page.getByText('Two').waitFor({state:'hidden'});
         await page.keyboard.press('Shift+Tab');
         await page.keyboard.press('Enter');
-      } else if (mode==='touch') await page.getByText('Sign out of all accounts').tap();
+      } else if (mode==='touch') {
+        await page.getByLabel('More account actions').tap();
+        await page.getByText('Sign out of all accounts').tap();
+      } else if (mode==='single') {
+        await page.getByText('Sign Out',{exact:true}).click();
+      } else if (mode==='hover') {
+        await page.getByLabel('More account actions').hover();
+        page.once('dialog', dialog => dialog.accept());
+        await page.getByText('Remove Account',{exact:true}).click();
+      } else if (mode==='remove') {
+        page.once('dialog', dialog => dialog.accept());
+        await page.getByLabel(/^Remove Two/).click();
+      }
       else await page.getByText('Two').click();
-      assert.equal(await page.evaluate(()=>window.result), {mouse:'Two',keyboard:'/settings',touch:'logout'}[mode]);
+      assert.equal(await page.evaluate(()=>window.result), {mouse:'Two',keyboard:'/settings',touch:'logout',single:'remove:active',hover:'remove:active',remove:'remove:Two'}[mode]);
       await page.close();
     }
   } finally { await browser.close(); }

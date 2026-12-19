@@ -13,7 +13,6 @@ import {
   Menu,
   X,
   LayoutList,
-  LogOut,
   User,
   ShoppingCart,
   Receipt,
@@ -25,6 +24,7 @@ import {
   Wrench
 } from 'lucide-react';
 import { useAuthContext } from '../contexts/AuthContext';
+import SignOutButton from './ui/SignOutButton';
 import ProfileSquare from './ui/ProfileSquare';
 import EstimateWritingIcon from './ui/EstimateWritingIcon';
 import InventoryPackingIcon from './ui/InventoryPackingIcon';
@@ -231,15 +231,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 </Link>
               )}
 
-              {/* Sign Out Button */}
-              <button
-                onClick={handleSignOut}
-                disabled={isSigningOut}
-                className="w-full mt-2 group flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-all duration-200 text-red-500 hover:bg-slate-800 hover:text-red-400 border-2 border-red-600 hover:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <LogOut className="mr-3 h-5 w-5 transition-colors duration-200 text-red-500 group-hover:text-red-400" />
-                {isSigningOut ? 'Signing out...' : 'Sign out of all accounts'}
-              </button>
+              <SignOutButton onSignOut={handleSignOut} signingOut={isSigningOut} />
             </div>
           </nav>
 

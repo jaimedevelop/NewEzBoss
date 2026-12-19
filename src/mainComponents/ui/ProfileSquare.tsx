@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Check, LogOut, User, Pencil } from 'lucide-react';
+import { ArrowLeftRight, Check, X, User, Pencil } from 'lucide-react';
 import { BugReportButton } from '../../components/reports/BugReport';
 import { useAuthContext } from '../../contexts/AuthContext';
 
+import SignOutButton, { removeBrowserAccount } from './SignOutButton';
 import { authRequest } from '../../services/authClient';
 import { betterAuthEnabled, setCookieSignOutBarrier } from '../../services/authMode';
 import { clearAccountBrowserData } from '../../services/security/browserStorage';
@@ -115,6 +116,21 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
     }
   }
 
+  async function removeAccount(account: Account) {
+    if (!window.confirm(`Remove ${account.email} from this browser and sign out of it?`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await removeBrowserAccount(account.id);
+      try { sessionStorage.removeItem(avatarKey(account.id)); } catch { /* Storage unavailable */ }
+      setAccounts(list => list.filter(item => item.id !== account.id));
+    } catch {
+      setError('Could not remove account. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // Uploaded EzBoss photos live outside the identity provider.
   const photo = userProfile?.profilePictureUrl;
   const uid = currentUser?.uid;
@@ -194,14 +210,20 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
         <div className={`absolute inset-x-2 top-full z-30 origin-top rounded-xl border border-slate-600 bg-slate-800 text-sm text-white shadow-xl transition duration-150 motion-reduce:transition-none ${open ? 'visible translate-y-1 opacity-100' : 'invisible -translate-y-2 opacity-0'}`}>
           <div className="max-h-[max(3rem,calc(100dvh-16rem))] overflow-y-auto p-1">
             {accounts.map((account, index) => (
-              <button type="button" key={account.id} aria-current={index === 0}
-                disabled={busy || signingOut}
-                className="flex w-full items-center justify-between gap-2 rounded-lg p-2 text-left hover:bg-slate-700"
-                onClick={() => index === 0 ? dismiss() : changeAccount(account.id)}>
-                <AccountLabel email={account.email}
-                  image={(index === 0 ? photo : savedAvatar(account.id)) || account.image} />
-                {index === 0 && <Check size={16} className="shrink-0 text-orange-400" />}
-              </button>
+              <div key={account.id} className="flex items-center">
+                <button type="button" aria-current={index === 0} disabled={busy || signingOut}
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-2 text-left hover:bg-slate-700"
+                  onClick={() => index === 0 ? dismiss() : changeAccount(account.id)}>
+                  <AccountLabel email={account.email}
+                    image={(index === 0 ? photo : savedAvatar(account.id)) || account.image} />
+                  {index === 0 && <Check size={16} className="shrink-0 text-orange-400" />}
+                </button>
+                <button type="button" aria-label={`Remove ${account.email} from this browser`}
+                  disabled={busy || signingOut} onClick={() => removeAccount(account)}
+                  className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-700 hover:text-red-300">
+                  <X size={16} />
+                </button>
+              </div>
             ))}
             {!accounts.length && !error && <div className="flex items-center gap-2 p-2">{betterAuthEnabled ? 'Loading accounts…' : <AccountLabel email={email || name} image={photo} />}</div>}
             {error && <div role="alert" className="p-2 text-red-300">{error}</div>}
@@ -210,10 +232,7 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
               + Add account
             </button>}
           </div>
-          <button type="button" disabled={busy || signingOut} onClick={onSignOut}
-            className="flex w-full items-center gap-2 border-t border-slate-600 p-3 text-red-300 hover:text-red-200">
-            <LogOut size={16} />{signingOut ? 'Signing out…' : 'Sign out of all accounts'}
-          </button>
+          {open && <SignOutButton popup onSignOut={onSignOut} signingOut={busy || signingOut} />}
         </div>
       </div>
     </div>
