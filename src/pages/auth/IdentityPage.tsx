@@ -1,3 +1,4 @@
+import { PasswordChecklist } from './PasswordChecklist';
 import { setCookieSignOutBarrier } from '../../services/authMode';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
@@ -59,14 +60,14 @@ export function GoogleSignInComplete() {
   {error&&<><p role="alert">{error}</p><Link to={'/login?returnTo='+encodeURIComponent(next)}>Back to sign in</Link></>}
  </section></main>;
 }
-function PasswordField({label,value,onChange,current=false}:{label:string;value:string;onChange:(value:string)=>void;current?:boolean}) {
+function PasswordField({label,value,onChange,current=false,describedBy}:{label:string;value:string;onChange:(value:string)=>void;current?:boolean;describedBy?:string}) {
  const id=useId();
  const [visible,setVisible]=useState(false);
  const Icon=visible ? EyeOff : Eye;
  return <div className="ez-identity-password-field">
   <label htmlFor={id}>{label}</label>
   <div className="ez-identity-password">
-   <input id={id} type={visible?'text':'password'} autoComplete={current?'current-password':'new-password'}
+   <input id={id} aria-describedby={describedBy} type={visible?'text':'password'} autoComplete={current?'current-password':'new-password'}
     required minLength={current?1:8} maxLength={128} value={value} onChange={event=>onChange(event.target.value)} />
    <button className="ez-identity-password-toggle" type="button" aria-label={(visible?'Hide ':'Show ')+label.toLowerCase()}
     onClick={()=>setVisible(previous=>!previous)}><Icon size={20} aria-hidden="true" /></button>
@@ -119,7 +120,7 @@ export default function IdentityPage({mode}:{mode:Mode}) {
     const result=await authRequest('/sign-in/email',{email,password});setPassword('');
     if(result.twoFactorRedirect)window.location.assign('/mfa'+suffix);else await finish();
    }else if(mode==='signup'){
-    if(!accepted || !config?.termsVersion || !config?.privacyVersion)throw new Error('Review and accept the published terms and privacy policy.');
+    if(!accepted || !config?.termsVersion || !config?.privacyVersion)throw new Error('Review and accept the User Agreement and Privacy Policy.');
     await authRequest('/sign-up/email',{name,email,password,acceptedTermsVersion:config.termsVersion,acceptedPrivacyVersion:config.privacyVersion,callbackURL:window.location.origin+'/verify-email'+suffix});
     setPassword('');setConfirmation('');window.location.assign('/verify-email'+suffix);
    }else if(mode==='verify-email'){
@@ -149,15 +150,14 @@ export default function IdentityPage({mode}:{mode:Mode}) {
    {needsEmail&&<label>Email<input type="email" name="email" autoComplete="username" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} /></label>}
    {needsPassword && <>
     <div className={mode==='login' ? undefined : 'ez-password-pair'}>
-     <PasswordField label="Password" value={password} onChange={setPassword} current={mode==='login'} />
+     <PasswordField describedBy={mode==="signup"?"signup-password-help":undefined} label="Password" value={password} onChange={setPassword} current={mode==='login'} />
      {mode!=='login' && <PasswordField label="Confirm password" value={confirmation} onChange={setConfirmation} />}
     </div>
-    {mode!=='login' && <p className="ez-auth-help">{mode==='signup'
-     ? 'Use 8–128 characters with an uppercase letter, a number and a symbol.'
-     : 'Use 12–128 characters.'}</p>}
+    {mode==="signup" && <PasswordChecklist password={password} email={email} />}
+    {mode==="reset-password" && <p className="ez-auth-help">Use 12–128 characters.</p>}
    </>}
    {mode==='mfa'&&<><label>{backup?'Recovery code':'Authenticator code'}<input autoComplete="one-time-code" inputMode={backup?'text':'numeric'} required maxLength={128} value={code} onChange={e=>setCode(e.target.value)} /></label><button type="button" className="ez-identity-link" onClick={()=>{setBackup(!backup);setCode('');}}>{backup?'Use authenticator code':'Use a recovery code'}</button></>}
-   {(mode==='signup'||mode==='consent')&&(config?.termsURL&&config?.privacyURL?<label className="ez-identity-check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)} /><span>I accept the <a href={config.termsURL} target="_blank" rel="noreferrer">user agreement</a> and <a href={config.privacyURL} target="_blank" rel="noreferrer">privacy policy</a>.</span></label>:<p role="status">{configLoading ? 'Loading account configuration…' : configError ? 'Retry loading the account configuration to continue.' : mode==='consent' ? 'Account terms are not configured. Contact EzBoss support to continue.' : 'Sign-up is temporarily unavailable. Contact ezboss.business@gmail.com for help.'}</p>)}
+   {(mode==='signup'||mode==='consent')&&(config?.termsURL&&config?.privacyURL?<label className="ez-identity-check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)} /><span>I accept the <a href={config.termsURL} target="_blank" rel="noreferrer">User Agreement</a> and <a href={config.privacyURL} target="_blank" rel="noreferrer">Privacy Policy</a>.</span></label>:<p role="status">{configLoading ? 'Loading account configuration…' : configError ? 'Retry loading the account configuration to continue.' : mode==='consent' ? 'Account terms are not configured. Contact EzBoss support to continue.' : 'Sign-up is temporarily unavailable. Contact ezboss.business@gmail.com for help.'}</p>)}
    <button className="ez-auth-primary" type="submit" disabled={busy||!!resendAfter||((mode==='signup'||mode==='consent')&&!config?.termsVersion)}>{busy?'Please wait…':mode==='login'?'Sign in':mode==='signup'?'Create account':mode==='mfa'?'Verify':mode==='consent'?'Accept and continue':mode==='verify-email'?'Resend verification':mode==='forgot-password'?'Send recovery link':'Update password'}</button>
   </form>
   {(mode === 'login' || (mode === 'signup' && config?.googleSignupEnabled)) && (
@@ -177,6 +177,15 @@ export default function IdentityPage({mode}:{mode:Mode}) {
     {mode==='login' && <Link to={'/forgot-password' + suffix}>Forgot password?</Link>}
    </div>
   )}
-  <div className="ez-auth-alternate">{mode!=='login'&&<Link to={'/landing/login'+suffix}>Sign in</Link>}{mode!=='signup'&&<Link to={'/landing/signup'+suffix}>Create account</Link>}</div>
+  <div className="ez-auth-alternate">
+   {mode==='signup' ? (
+    <span className="ez-signup-prompt">Already have an account? <Link to={'/landing/login'+suffix}>Sign in here.</Link></span>
+   ) : (
+    <>
+     {mode!=='login' && <Link to={'/landing/login'+suffix}>Sign in</Link>}
+     <Link to={'/landing/signup'+suffix}>Create account</Link>
+    </>
+   )}
+  </div>
  </AuthLayout>;
 }

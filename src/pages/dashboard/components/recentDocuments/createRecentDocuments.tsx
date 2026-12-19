@@ -127,7 +127,7 @@ export default function RecentDocuments() {
           <h2 className="text-sm font-light uppercase tracking-wider text-black">Estimates</h2>
           <DocumentNotice title="Estimates" messages={notices('estimates')} />
         </div>
-        <div className="relative flex flex-wrap items-center justify-between gap-3 pl-7 pr-4 py-2 sm:pl-8 sm:pr-6"><span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-4 bg-[linear-gradient(to_right,#f97316_0px,#f97316_10px,#ffffff_10px,#ffffff_12px,#f97316_12px,#f97316_14px,#ffffff_14px)]" />
+        <div className="relative flex flex-wrap items-center justify-between gap-2 pl-6 pr-3 py-2"><span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-4 bg-[linear-gradient(to_right,#f97316_0px,#f97316_10px,#ffffff_10px,#ffffff_12px,#f97316_12px,#f97316_14px,#ffffff_14px)]" />
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-light uppercase tracking-wider text-black">Invoices</h2>
             <DocumentNotice title="Invoices" messages={notices('invoices')} />
