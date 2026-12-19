@@ -1,3 +1,4 @@
+import { continuationKey as KEY, invitationReturnTo } from '../../services/invitationSignup';
 import { confirmSignOut } from '../../services/confirmSignOut';
 import { betterAuthEnabled } from '../../services/authMode';
 import { authRequest } from '../../services/authClient';
@@ -5,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useIdentityAuth } from '../../contexts/IdentityAuth';
 import { useAuthContext } from '../../contexts/AuthContext';
 const API=import.meta.env.VITE_API_URL;
-const KEY='ezboss.employee.continuation';
 const invitationRequests=new Map<string,Promise<any>>();
 function loadInvitation(path:string,body:Record<string,string>) {
   const key=JSON.stringify([path,body]);
@@ -160,8 +160,7 @@ export default function EmployeeAccountOnboarding() {
       let returnTo='/employee-account';
       const saved=sessionStorage.getItem(KEY);
       if(betterAuthEnabled && saved && /^[A-Za-z0-9_-]{43}$/.test(saved)){
-        const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(saved));
-        returnTo+='?resume='+Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+        returnTo=await invitationReturnTo(saved);
       }
       await loginWithRedirect({appState:{returnTo},authorizationParams:{redirect_uri:window.location.origin+'/employee-account',...(signup?{screen_hint:'signup'}:{prompt:'login'})}});
     } catch(e){setError((e as Error).message);}

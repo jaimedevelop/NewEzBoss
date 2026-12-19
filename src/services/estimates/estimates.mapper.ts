@@ -18,6 +18,7 @@ import type {
 } from './estimates.types';
 
 export interface ApiLineItemRow {
+  laborQuote?: LineItem['laborQuote'] | null;
   name?: string | null;
   id: number;
   estimateId: number;
@@ -268,6 +269,7 @@ export const apiLineItemToLineItem = (row: ApiLineItemRow): LineItem => ({
   quantity: num(row.quantity, 1),
   unitPrice: num(row.unitPrice, 0),
   total: num(row.total, 0),
+  laborQuote: row.laborQuote ?? undefined,
   notes: row.notes ?? undefined,
   productId: row.productId != null ? String(row.productId) : undefined,
   laborId: row.laborId != null ? String(row.laborId) : undefined,
@@ -522,6 +524,7 @@ export const lineItemsToApiPayload = (lineItems: LineItem[]) =>
     quantity: li.quantity,
     unitPrice: li.unitPrice,
     total: li.total,
+    laborQuote: li.laborQuote,
     notes: li.notes ?? null,
     type: li.type ?? null,
     adjustmentKind: li.adjustmentKind ?? null,

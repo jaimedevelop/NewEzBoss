@@ -1,3 +1,4 @@
+import { invitationEmail } from '../../services/invitationSignup';
 import { PasswordChecklist } from './PasswordChecklist';
 import { setCookieSignOutBarrier } from '../../services/authMode';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -86,6 +87,15 @@ export default function IdentityPage({mode}:{mode:Mode}) {
  const [resetToken]=useState(()=>new URLSearchParams(window.location.search).get('token')||'');
  const errorRef=useRef<HTMLParagraphElement>(null),submitting=useRef(false);
  const next=authReturnTo();const suffix=`?returnTo=${encodeURIComponent(next)}`;
+ const emailEdited=useRef(false);
+ useEffect(()=>{
+   if(mode!=='signup')return;
+   const controller=new AbortController();
+   void invitationEmail(next,controller.signal).then(address=>{
+     if(address && !controller.signal.aborted && !emailEdited.current)setEmail(address);
+   }).catch(()=>{ /* Manual entry remains available if the preview fails. */ });
+   return ()=>controller.abort();
+ },[mode,next]);
  const callbackParams = new URLSearchParams(location.search);
  const verifying=mode==='verify-email';
  const expired=verifying && callbackParams.has('error');
@@ -199,7 +209,7 @@ export default function IdentityPage({mode}:{mode:Mode}) {
   <form onSubmit={submit} className="ez-identity-form" aria-busy={busy} key={location.pathname}>
    {mode!=='signup' && (error || callbackError)&&<p role="alert" tabIndex={-1} ref={errorRef}>{error || callbackError}</p>}{message&&<p role="status">{message}</p>}
    {mode==='signup'&&<label>Full name<input name="name" autoComplete="name" required maxLength={160} value={name} onChange={e=>setName(e.target.value)} /></label>}
-   {needsEmail&&<label>Email<input type="email" name="email" autoComplete="username" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} /></label>}
+   {needsEmail&&<label>Email<input type="email" name="email" autoComplete="username" required maxLength={254} value={email} onChange={e=>{emailEdited.current=true;setEmail(e.target.value);}} /></label>}
    {needsPassword && <>
     <div className={mode==='login' ? undefined : 'ez-password-pair'}>
      <PasswordField describedBy={mode==="signup"?"signup-password-help":undefined} label="Password" value={password} onChange={setPassword} current={mode==='login'} />
@@ -232,11 +242,11 @@ export default function IdentityPage({mode}:{mode:Mode}) {
   )}
   <div className="ez-auth-alternate">
    {mode==='signup' ? (
-    <span className="ez-signup-prompt">Already have an account? <Link to={'/landing/login'+suffix}>Sign in here.</Link></span>
+    <span className="ez-signup-prompt">Already have an account? <Link to={'/login'+suffix}>Sign in here.</Link></span>
    ) : (
     <>
-     {mode!=='login' && <Link to={'/landing/login'+suffix}>Sign in</Link>}
-     <Link to={'/landing/signup'+suffix}>Create account</Link>
+     {mode!=='login' && <Link to={'/login'+suffix}>Sign in</Link>}
+     <Link to={'/signup'+suffix}>Create account</Link>
     </>
    )}
   </div>

@@ -8,6 +8,8 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
   const context=await browser.newContext({viewport:{width,height:900}}),page=await context.newPage(),errors=[],requests=[];let migrationEligible=true,pendingIdentity=true,migrations=0;let termsVersion="fixture-1",googleSession=false,legalAccepted=false,configUnavailable=false,sessionUnavailable=false,rateLimitOnce=false,recoveredSession;page.on('pageerror',e=>errors.push(e.message));
   let signOutRetryAt;
   await page.route('**/*',async route=>{const url=new URL(route.request().url());
+   if(url.pathname==='/api/employee-account-invitations/continuation')return route.fulfill({json:{continuation:'a'.repeat(43),company:'Fixture',position:'Worker'}});
+   if(url.pathname==='/api/employee-account-invitations/continuation/preview')return route.fulfill({json:{email:'worker+invite@example.test'}});
    if(url.pathname.startsWith('/api/auth/')){
     requests.push(url.pathname);
     if(url.pathname.endsWith('/ezboss/config') && configUnavailable)return route.fulfill({status:503,headers:{'X-EzBoss-Request-Id':'config-outage-id'},json:{}});
@@ -53,6 +55,24 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
   });
   try{
    if ([390,1280].includes(width)) {
+    await page.goto('http://localhost:5173/employee-account#token='+'b'.repeat(43));
+    await page.getByRole('button',{name:'Create account',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('input[type=email]')?.value==='worker+invite@example.test',null,{timeout:10000});
+    assert.ok(!page.url().includes('example.test'));
+    await page.goto('http://localhost:5173/signup');
+    assert.equal(await page.locator('input[type=email]').inputValue(),'');
+    await page.evaluate(()=>sessionStorage.removeItem('ezboss.employee.continuation'));
+    // Add Account leaves the existing browser session active.
+    googleSession=true;
+    await page.goto('http://localhost:5173/login?returnTo=%2Fjobs');
+    await page.locator('input[type=email]').fill('existing@example.test');
+    await page.getByRole('link',{name:'Create account'}).click();
+    await page.getByRole('heading',{name:'Create your account'}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('returnTo'),'/jobs');
+    assert.equal(await page.locator('input[type=email]').inputValue(),'');
+    await page.getByRole('link',{name:'Sign in here'}).click();
+    await page.getByRole('heading',{name:'Welcome back'}).waitFor();
+    googleSession=false;
     await page.goto('http://localhost:5173/login');
     const social=page.waitForRequest(req=>req.url().endsWith('/api/auth/sign-in/social'));
     const googleButton = page.getByRole('button', { name: 'Continue with Google' });

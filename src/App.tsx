@@ -133,7 +133,7 @@ const AppRoutes: React.FC = () => {
   const identityPages:Record<string,'login'|'signup'|'verify-email'|'forgot-password'|'reset-password'|'mfa'|'consent'>={
     '/login':'login','/signup':'signup','/verify-email':'verify-email','/forgot-password':'forgot-password','/reset-password':'reset-password','/mfa':'mfa','/auth/consent':'consent',
   };
-  if(betterAuthEnabled && identityPages[location.pathname])return <IdentityPage mode={identityPages[location.pathname]} />;
+  if(betterAuthEnabled && identityPages[location.pathname])return <IdentityPage key={location.pathname} mode={identityPages[location.pathname]} />;
   // Actor-scoped account requests remain reachable when company discovery fails.
   if (location.pathname === '/account-requests' && isAuthenticated && !auth0Error) return <main className="mx-auto max-w-2xl space-y-4 p-4"><AccountLifecycleSection key={currentUser?.uid ?? "pending-identity"} /><button className="min-h-11 underline" onClick={() => { if (confirmSignOut(true)) void signOut(); }}>Sign out</button></main>;
   if (window.location.pathname === '/employee-account' && !auth0Error) return <EmployeeAccountOnboarding />;

@@ -1,3 +1,5 @@
+import { LaborScopeInput } from './estimateDashboard/estimateTab/LaborScopeInput';
+import { quoteDescription } from '../../../services/estimates/laborQuote';
 import { formatDollarAmount } from '../../../mainComponents/forms/CurrencyInput';
 import { estimatesApiRequest } from '../../../services/estimates/estimatesApi';
 import React, { useState, useEffect } from 'react';
@@ -76,6 +78,7 @@ import { invoiceBalance, money, issueSaleInvoice, readRegister, registerKey, toC
 import type { LineItem as ImportedLineItem } from '../../../services/estimates';
 
 interface LineItem {
+  laborQuote?: ImportedLineItem['laborQuote'];
   name?: string;
   id: string;
   description: string;
@@ -1286,8 +1289,14 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
                               />
                             </div>
                           </td>
-                          <td data-line-item-column="5" className="border-r border-gray-200 py-2 text-right"><InputField type="text" inputMode="numeric" value={item.quantity} onChange={(e) => { const val = e.target.value; if (val === '' || /^\d+$/.test(val)) updateLineItem(item.id, 'quantity', val); }} placeholder="0" className="w-full text-right" /></td>
-                          <td data-line-item-column="6" className="border-r border-gray-200 py-2 text-right"><InputField currency type="text" inputMode="decimal" value={item.unitPrice} onChange={(e) => { const val = e.target.value; if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) updateLineItem(item.id, 'unitPrice', val); }} placeholder="0.00" className="w-full text-right" /></td>
+                          <td data-line-item-column="5" className="border-r border-gray-200 py-2 text-right">
+                            {item.laborQuote ? <LaborScopeInput quote={item.laborQuote} onChange={(next, price) =>
+                              updateLineItems(rows => rows.map(row => row.id === item.id ? {
+                                ...row, laborQuote: next, unitPrice: String(price), total: price,
+                                description: quoteDescription(row.description, next, row.laborQuote)
+                              } : row))
+                            } /> : <InputField type="text" inputMode="numeric" value={item.quantity} onChange={(e) => { const val = e.target.value; if (val === '' || /^\d+$/.test(val)) updateLineItem(item.id, 'quantity', val); }} placeholder="0" className="w-full text-right" />}</td>
+                          <td data-line-item-column="6" className="border-r border-gray-200 py-2 text-right"><InputField readOnly={!!item.laborQuote} currency type="text" inputMode="decimal" value={item.unitPrice} onChange={(e) => { const val = e.target.value; if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) updateLineItem(item.id, 'unitPrice', val); }} placeholder="0.00" className="w-full text-right" /></td>
                           <td data-line-item-column="7" className="py-3 text-right font-medium text-gray-900">${formatDollarAmount(item.total)}</td>
                           <td data-line-item-column="8" className="py-3 text-right"><button type="button" onClick={() => removeLineItem(item.id)} className="p-1 text-gray-400 transition-colors hover:text-red-600" title="Delete item" aria-label={`Delete ${item.description || 'line item'}`}><Trash2 className="h-4 w-4" /></button></td>
                         </SortableLineItemRow>
