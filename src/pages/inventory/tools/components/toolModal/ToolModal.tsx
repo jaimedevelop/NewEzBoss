@@ -1,3 +1,4 @@
+import { useInitialDraft, useInventoryDraft } from '../../../inventoryDraft';
 // src/pages/inventory/tools/components/toolModal/ToolModal.tsx
 import React, { useMemo } from 'react';
 import { X, Wrench, DollarSign, Image } from 'lucide-react';
@@ -82,6 +83,8 @@ function ToolModalContent({
   
   const { formData, activeTab, isSubmitting, isDirty } = state;
   const isViewMode = mode === 'view';
+  const recovered = useInitialDraft('tool', !isViewMode, tool?.id);
+  const clearDraft = useInventoryDraft('tool', tool, formData, !isViewMode && isDirty, title);
 
   // Determine the modal title based on mode
   const modalTitle = title || (
@@ -151,6 +154,7 @@ function ToolModalContent({
       }
 
       if (result.success) {
+        clearDraft();
         onSave();
         resetForm();
         onClose();
@@ -172,12 +176,13 @@ function ToolModalContent({
       return;
     }
     
-    if (isDirty) {
+    if (isDirty || recovered) {
       const confirmClose = window.confirm(
         'You have unsaved changes. Are you sure you want to close?'
       );
       if (!confirmClose) return;
     }
+    clearDraft();
     resetForm();
     onClose();
   };
@@ -283,7 +288,7 @@ function ToolModalContent({
 
 // Main component with provider wrapper
 const ToolModal: React.FC<ToolModalProps> = ({ isOpen, onClose, onSave, tool, title, mode = 'create' }) => {
-  if (!isOpen) return null;
+  const restored = useInitialDraft('tool', isOpen && mode !== 'view', tool?.id);
 
   // Prepare initial tool data
   const initialToolData = useMemo(() => {
@@ -313,8 +318,10 @@ const ToolModal: React.FC<ToolModalProps> = ({ isOpen, onClose, onSave, tool, ti
     return undefined;
   }, [tool]);
 
+  if (!isOpen) return null;
+
   return (
-    <ToolCreationProvider initialTool={initialToolData}>
+    <ToolCreationProvider initialTool={restored ?? initialToolData}>
       <ToolModalContent 
         onClose={onClose}
         onSave={onSave}

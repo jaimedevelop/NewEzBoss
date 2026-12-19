@@ -4,13 +4,17 @@ const { build } = require('esbuild');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 test('profile actions support hover, keyboard and touch', async () => {
+  const {css} = await require('postcss')([require('tailwindcss')({
+    content: ['./src/mainComponents/ui/ProfileSquare.tsx'],
+    corePlugins: ['display', 'gridTemplateRows', 'minHeight', 'transitionProperty', 'transitionDuration', 'transitionDelay'],
+  })]).process('@tailwind utilities;', {from: undefined});
   const { outputFiles } = await build({
     stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
       import {createRoot} from 'react-dom/client';
       import ProfileSquare from './src/mainComponents/ui/ProfileSquare';
 
       createRoot(document.querySelector('main')).render(
-        <ProfileSquare onSignOut={() => window.result='logout'} />);
+        <ProfileSquare onSignOut={() => window.result='logout'}><button>Company</button></ProfileSquare>);
     ` },
     bundle: true, write: false, jsx: 'automatic',
     plugins: [{ name: 'fixtures', setup(b) {
@@ -37,14 +41,29 @@ test('profile actions support hover, keyboard and touch', async () => {
       const page = await browser.newPage({hasTouch:mode==='touch'});
       page.setDefaultTimeout(2500);
       await page.setContent('<style>[title]{display:block;overflow:hidden;width:130px}[title]>span{display:block;white-space:nowrap;width:max-content}.invisible{visibility:hidden}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0}.top-full{top:100%}.opacity-0{opacity:0}button{height:60px}</style><main></main>');
+      await page.addStyleTag({content:css});
       await page.addScriptTag({content:outputFiles[0].text});
       const profile = page.getByText('Alex');
       await profile.waitFor();
+      const company = page.getByText('Company');
+      await company.waitFor();
+      const row = company.locator('../..');
+      const expanded = (await row.boundingBox()).height;
+      assert.ok(expanded > 0);
       if (!['keyboard','touch'].includes(mode)) await profile.hover();
       if (mode==='touch') await profile.tap();
       if (mode==='keyboard') { await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); }
       const toggle = page.getByText('Switch Account');
       await toggle.waitFor();
+      await company.waitFor({state:'hidden'});
+      await page.waitForFunction(el => el.offsetHeight === 0, await row.elementHandle());
+      if (mode==='mouse') {
+        await page.mouse.move(0, 500);
+        await company.waitFor();
+        await page.waitForFunction(([el,height]) => el.offsetHeight === height, [await row.elementHandle(),expanded]);
+        await profile.hover();
+        await toggle.waitFor();
+      }
       if (mode==='touch') await toggle.tap();
       else await toggle.click();
       await page.getByText('Two').waitFor();
@@ -66,11 +85,22 @@ test('profile actions support hover, keyboard and touch', async () => {
         await page.getByText('Two').waitFor({state:'hidden'});
         await page.keyboard.press('Shift+Tab');
         await page.keyboard.press('Enter');
-      } else if (mode==='touch') {
-        await page.getByLabel('More account actions').tap();
-        await page.getByText('Sign out of all accounts').tap();
-      } else if (mode==='single') {
-        await page.getByText('Sign Out',{exact:true}).click();
+      } else if (mode==='touch' || mode==='single') {
+        for (const accept of [false, true]) {
+          let message;
+          page.once('dialog', dialog => {
+            message = dialog.message();
+            return accept ? dialog.accept() : dialog.dismiss();
+          });
+          if (mode==='touch') {
+            await page.getByLabel('More account actions').tap();
+            await page.getByText('Sign out of all accounts').tap();
+          } else {
+            await page.getByText('Sign Out',{exact:true}).click();
+          }
+          assert.match(message, mode==='touch' ? /all accounts/ : /this account/);
+          if (!accept) assert.equal(await page.evaluate(()=>window.result), undefined);
+        }
       } else if (mode==='hover') {
         await page.getByLabel('More account actions').hover();
         page.once('dialog', dialog => dialog.accept());

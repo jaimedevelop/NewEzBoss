@@ -1,3 +1,4 @@
+import { confirmSignOut } from '../../services/confirmSignOut';
 import { useEffect, useRef, useState } from 'react';
 import { MoreHorizontal, LogOut } from 'lucide-react';
 import { authRequest } from '../../services/authClient';
@@ -51,7 +52,9 @@ export default function SignOutButton({ onSignOut, signingOut, popup }: Props) {
     <div className={`relative flex text-sm font-medium ${popup
       ? 'border-t border-slate-600 text-red-300'
       : 'mt-2 rounded-lg border-2 border-red-600 text-red-400'}`}>
-      <button type="button" disabled={disabled} onClick={signOutOne}
+      <button type="button" disabled={disabled} onClick={() => {
+        if (confirmSignOut()) void signOutOne();
+      }}
         className="flex flex-1 items-center gap-2 rounded-lg p-3 hover:bg-slate-700 disabled:opacity-50">
         <LogOut size={popup ? 16 : 20} />{disabled ? 'Signing out…' : 'Sign Out'}
       </button>
@@ -73,7 +76,10 @@ export default function SignOutButton({ onSignOut, signingOut, popup }: Props) {
         </button>
         {open && <div className="absolute inset-x-0 bottom-full z-40 rounded-lg border border-slate-600 bg-slate-800 p-1 text-red-300 shadow-xl">
           <button type="button" disabled={disabled} className="w-full rounded-md p-2 text-left hover:bg-slate-700"
-            onClick={() => { setOpen(false); onSignOut(); }}>Sign out of all accounts</button>
+            onClick={() => {
+              setOpen(false);
+              if (confirmSignOut(true)) onSignOut();
+            }}>Sign out of all accounts</button>
           <button type="button" disabled={disabled} className="w-full rounded-md p-2 text-left hover:bg-slate-700"
             onClick={() => {
               setOpen(false);

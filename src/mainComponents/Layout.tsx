@@ -161,25 +161,26 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             >
               <X className="h-6 w-6" />
             </button>
-            <ProfileSquare key={String(sidebarOpen)} onSignOut={handleSignOut} signingOut={isSigningOut} />
-            {activeMemberships.length > 1 && (
-              <Dropdown
-                aria-label="Company"
-                className="m-3"
-                value={membershipId ?? ''}
-                onChange={selectCompany}
-                clearable={false}
-                appearance="sidebar"
-                color={activeMemberships.find(m => m.id === membershipId)?.kind === 'owner' ? 'orange' : 'regular'}
-                options={activeMemberships.map(m => ({
-                  value: m.id,
-                  label: m.companyName?.trim() || `Company ${m.ownerId}`,
-                  color: m.kind === 'owner' ? 'orange' : 'regular',
-                  icon: m.kind === 'owner' ? <Crown className="h-4 w-4" aria-hidden="true" /> : <Briefcase className="h-4 w-4" aria-hidden="true" />,
-                  iconLabel: m.kind === 'owner' ? 'Owner' : 'Employee',
-                }))}
-              />
-            )}
+            <ProfileSquare key={String(sidebarOpen)} onSignOut={handleSignOut} signingOut={isSigningOut}>
+              {activeMemberships.length > 1 && (
+                <Dropdown
+                  aria-label="Company"
+                  className="m-3"
+                  value={membershipId ?? ''}
+                  onChange={selectCompany}
+                  clearable={false}
+                  appearance="sidebar"
+                  color={activeMemberships.find(m => m.id === membershipId)?.kind === 'owner' ? 'orange' : 'regular'}
+                  options={activeMemberships.map(m => ({
+                    value: m.id,
+                    label: m.companyName?.trim() || `Company ${m.ownerId}`,
+                    color: m.kind === 'owner' ? 'orange' : 'regular',
+                    icon: m.kind === 'owner' ? <Crown className="h-4 w-4" aria-hidden="true" /> : <Briefcase className="h-4 w-4" aria-hidden="true" />,
+                    iconLabel: m.kind === 'owner' ? 'Owner' : 'Employee',
+                  }))}
+                />
+              )}
+            </ProfileSquare>
           </div>
 
           {/* Navigation */}

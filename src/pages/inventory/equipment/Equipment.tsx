@@ -1,3 +1,4 @@
+import { useResumeInventory } from '../inventoryDraft';
 import { useInventoryDeletion } from '../useInventoryDeletion';
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -47,6 +48,13 @@ const Equipment: React.FC = () => {
   const [selectedEquipment, setSelectedEquipment] = useState<EquipmentItem | null>(null);
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'view'>('create');
   const [modalTitle, setModalTitle] = useState<string | undefined>(undefined);
+  useResumeInventory<EquipmentItem>('equipment', (item, title) => {
+    setSelectedEquipment(item);
+    setModalMode(item?.id ? 'edit' : 'create');
+    setModalTitle(title);
+    setIsModalOpen(true);
+  });
+
 
   const [filterState, setFilterState] = useState({
     searchTerm: '',

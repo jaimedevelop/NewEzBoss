@@ -77,9 +77,9 @@ function PasswordField({label,value,onChange,current=false,describedBy}:{label:s
 
 export default function IdentityPage({mode}:{mode:Mode}) {
  const location=useLocation();
- const [email,setEmail]=useState(''),[name,setName]=useState(''),[password,setPassword]=useState(''),[confirmation,setConfirmation]=useState(''),[code,setCode]=useState('');
+ const [email,setEmail]=useState(()=>mode==='verify-email'?sessionStorage.getItem('ezboss.pendingEmail')||'':''),[name,setName]=useState(''),[password,setPassword]=useState(''),[confirmation,setConfirmation]=useState(''),[code,setCode]=useState('');
  const [accepted,setAccepted]=useState(false),[backup,setBackup]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
- const [config,setConfig]=useState<any>(null),[resendAfter,setResendAfter]=useState(0);
+ const [config,setConfig]=useState<any>(null),[resendAfter,setResendAfter]=useState(()=>mode==='verify-email'?Number(sessionStorage.getItem('ezboss.resendAfter'))||0:0);
  const [retryCount,setRetryCount]=useState(0);
  const [configError,setConfigError]=useState(''),[configRequestId,setConfigRequestId]=useState('');
  const [configLoading,setConfigLoading]=useState(true);
@@ -87,7 +87,34 @@ export default function IdentityPage({mode}:{mode:Mode}) {
  const errorRef=useRef<HTMLParagraphElement>(null),submitting=useRef(false);
  const next=authReturnTo();const suffix=`?returnTo=${encodeURIComponent(next)}`;
  const callbackParams = new URLSearchParams(location.search);
- const callbackError = mode === 'login' && callbackParams.get('googleSignInFailed') === '1'
+ const verifying=mode==='verify-email';
+ const expired=verifying && callbackParams.has('error');
+ const completing=verifying && !expired && callbackParams.has('complete');
+ useEffect(()=>{
+  if(!verifying || expired || !config || (!completing && !sessionStorage.getItem('ezboss.pendingEmail')))return;
+  let active=true;
+  async function resume(){
+   try{
+    const current=await authRequest('/get-session');
+    if(!active)return;
+    if(!current?.session?.id || !current.user?.emailVerified){
+     if(completing)window.location.replace('/login'+suffix+'&verified=1');
+     return;
+    }
+    if(!completing && current.user.email.toLowerCase()!==email.trim().toLowerCase())return;
+    const status=config.termsVersion?await authRequest('/ezboss/status',{}):null;
+    if(!active)return;
+    sessionStorage.removeItem('ezboss.pendingEmail');
+    sessionStorage.removeItem('ezboss.resendAfter');
+    setCookieSignOutBarrier(false);
+    window.location.replace(config.termsVersion && !status?.legalAccepted?'/auth/consent'+suffix:next);
+   }catch{if(active)setError('Could not check your session. Refresh to try again or sign in.');}
+  }
+  void resume();
+  window.addEventListener('focus',resume);
+  return()=>{active=false;window.removeEventListener('focus',resume);};
+ },[verifying,expired,completing,config,email,next,suffix]);
+ const callbackError = expired?'This verification link is invalid or expired. Request a new email below.': mode === 'login' && callbackParams.get('googleSignInFailed') === '1'
    ? googleSignInError(callbackParams.get('error')) : '';
  useEffect(()=>{
   let active=true;
@@ -110,21 +137,32 @@ export default function IdentityPage({mode}:{mode:Mode}) {
  useEffect(()=>{if(error)errorRef.current?.focus();},[error]);
  useEffect(()=>{if(!resendAfter)return;const timer=setTimeout(()=>setResendAfter(0),Math.max(0,resendAfter-Date.now()));return()=>clearTimeout(timer);},[resendAfter]);
  async function finish(){const current=await authRequest('/get-session');if(!current?.session?.id)throw new Error('Sign in again to continue.');setCookieSignOutBarrier(false);if(mode!=='consent' && config?.termsVersion){const status=await authRequest('/ezboss/status',{});if(!status.legalAccepted){window.location.assign('/auth/consent'+suffix);return;}}window.location.replace(next);}
+ function showInbox(){
+    sessionStorage.setItem('ezboss.pendingEmail',email);
+    sessionStorage.setItem('ezboss.resendAfter',String(Date.now()+60000));
+    setPassword('');setConfirmation('');window.location.replace('/verify-email'+suffix);
+ }
  async function submit(event:FormEvent){
   event.preventDefault();if(submitting.current)return;submitting.current=true;setBusy(true);setError('');setMessage('');
+  if(mode==='signup' && rules.some(rule=>!rule.met)){
+   submitting.current=false;
+   setBusy(false);
+   return;
+  }
   try{
    if((mode==='signup'||mode==='reset-password') && (password!==confirmation || password.length<(mode==='signup'?8:12) || password.length>128))throw new Error('Check the password length and make both passwords match.');
-   if(mode==='signup' && (!/\p{Lu}/u.test(password) || !/[\p{P}\p{S}]/u.test(password) || !/\p{Nd}/u.test(password)))
-    throw new Error('Include an uppercase letter, a number and a symbol.');
    if(mode==='login'){
-    const result=await authRequest('/sign-in/email',{email,password});setPassword('');
+    const result=await authRequest('/sign-in/email',{email,password,callbackURL:window.location.origin+'/verify-email'+suffix});setPassword('');
     if(result.twoFactorRedirect)window.location.assign('/mfa'+suffix);else await finish();
    }else if(mode==='signup'){
     if(!accepted || !config?.termsVersion || !config?.privacyVersion)throw new Error('Review and accept the User Agreement and Privacy Policy.');
     await authRequest('/sign-up/email',{name,email,password,acceptedTermsVersion:config.termsVersion,acceptedPrivacyVersion:config.privacyVersion,callbackURL:window.location.origin+'/verify-email'+suffix});
-    setPassword('');setConfirmation('');window.location.assign('/verify-email'+suffix);
+    showInbox();
    }else if(mode==='verify-email'){
-    await authRequest('/send-verification-email',{email,callbackURL:window.location.origin+'/verify-email'+suffix});setResendAfter(Date.now()+60000);setMessage('If verification is needed, an email will arrive shortly. Check your inbox and spam folder.');
+    await authRequest('/send-verification-email',{email,callbackURL:window.location.origin+'/verify-email'+suffix});
+    const deadline=Date.now()+60000;
+    sessionStorage.setItem('ezboss.resendAfter',String(deadline));
+    setResendAfter(deadline);setMessage('If verification is needed, an email will arrive shortly. Check your inbox and spam folder.');
    }else if(mode==='forgot-password'){
     await authRequest('/request-password-reset',{email,redirectTo:window.location.origin+'/reset-password'+suffix});setMessage('If this address can be used for recovery, an email will arrive shortly.');
    }else if(mode==='reset-password'){
@@ -136,16 +174,30 @@ export default function IdentityPage({mode}:{mode:Mode}) {
    }else{
     await authRequest(backup?'/two-factor/verify-backup-code':'/two-factor/verify-totp',{code,trustDevice:false});setCode('');await finish();
    }
-  }catch(failure){setPassword('');setConfirmation('');setCode('');setError(failure instanceof Error?failure.message:'Unable to complete authentication.');}
+  }catch(failure){
+   if(mode==='login' && (failure as {code?:string})?.code==='EMAIL_NOT_VERIFIED'){
+    showInbox();
+    return;
+   }
+   setPassword('');setConfirmation('');setCode('');setError(failure instanceof Error?failure.message:'Unable to complete authentication.');}
   finally{submitting.current=false;setBusy(false);}
  }
- const needsEmail=['login','signup','verify-email','forgot-password'].includes(mode);
+ const rules = [
+  {label:'8–128 characters',met:password.length>=8 && password.length<=128},
+  {label:'One uppercase letter (A–Z)',met:/\p{Lu}/u.test(password)},
+  {label:'One number (0–9)',met:/\p{Nd}/u.test(password)},
+  {label:'One symbol (!, @, #, %)',met:/[\p{P}\p{S}]/u.test(password)},
+ ];
+ const needsEmail=['login','signup','forgot-password'].includes(mode) || (verifying && !sessionStorage.getItem('ezboss.pendingEmail'));
+ if(completing)return <AuthLayout title="Finishing verification" subtitle="Checking your sign-in…">{configFailure}{error && <p role="alert">{error} <Link to={'/login'+suffix}>Sign in</Link></p>}</AuthLayout>;
  const needsPassword=['login','signup','reset-password'].includes(mode);
  async function alternative(action:()=>Promise<unknown>){if(submitting.current)return;submitting.current=true;setBusy(true);setError('');try{const result:any=await action();if(result?.error)throw new Error('Sign-in could not finish. Please try again.');if(result?.data?.redirect!==true)await finish();}catch{setError('Sign-in was cancelled or could not finish. Please try again.');}finally{submitting.current=false;setBusy(false);}}
  return <AuthLayout title={titles[mode]} subtitle={mode==='signup'?'If you received an invitation, use the email address it was sent to.':mode==='mfa'?'Enter a current authenticator code or use a recovery code.':'Use your EzBoss account to continue.'}>
   {configFailure}
+  {verifying && !expired && <p>Open the link we sent{email && !needsEmail ? ' to '+email : ''} to verify your email and continue. Check spam before requesting another email.</p>}
+  {mode==='login' && callbackParams.has('verified') && <p>Your email is verified. Sign in to continue.</p>}
   <form onSubmit={submit} className="ez-identity-form" aria-busy={busy} key={location.pathname}>
-   {(error || callbackError)&&<p role="alert" tabIndex={-1} ref={errorRef}>{error || callbackError}</p>}{message&&<p role="status">{message}</p>}
+   {mode!=='signup' && (error || callbackError)&&<p role="alert" tabIndex={-1} ref={errorRef}>{error || callbackError}</p>}{message&&<p role="status">{message}</p>}
    {mode==='signup'&&<label>Full name<input name="name" autoComplete="name" required maxLength={160} value={name} onChange={e=>setName(e.target.value)} /></label>}
    {needsEmail&&<label>Email<input type="email" name="email" autoComplete="username" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} /></label>}
    {needsPassword && <>
@@ -154,6 +206,7 @@ export default function IdentityPage({mode}:{mode:Mode}) {
      {mode!=='login' && <PasswordField label="Confirm password" value={confirmation} onChange={setConfirmation} />}
     </div>
     {mode==="signup" && <PasswordChecklist password={password} email={email} />}
+    {mode==='signup' && error && <p role="alert" tabIndex={-1} ref={errorRef}>{error}</p>}
     {mode==="reset-password" && <p className="ez-auth-help">Use 12–128 characters.</p>}
    </>}
    {mode==='mfa'&&<><label>{backup?'Recovery code':'Authenticator code'}<input autoComplete="one-time-code" inputMode={backup?'text':'numeric'} required maxLength={128} value={code} onChange={e=>setCode(e.target.value)} /></label><button type="button" className="ez-identity-link" onClick={()=>{setBackup(!backup);setCode('');}}>{backup?'Use authenticator code':'Use a recovery code'}</button></>}

@@ -1,3 +1,4 @@
+import { useInitialDraft, useInventoryDraft } from '../../../inventoryDraft';
 // src/pages/inventory/equipment/components/equipmentModal/EquipmentModal.tsx
 import React, { useMemo } from 'react';
 import { X, Package, Store, DollarSign, Image } from 'lucide-react';
@@ -83,6 +84,8 @@ function EquipmentModalContent({
   
   const { formData, activeTab, isSubmitting, isDirty } = state;
   const isViewMode = mode === 'view';
+  const recovered = useInitialDraft('equipment', !isViewMode, equipment?.id);
+  const clearDraft = useInventoryDraft('equipment', equipment, formData, !isViewMode && isDirty, title);
 
   // Determine the modal title based on mode
   const modalTitle = title || (
@@ -186,6 +189,7 @@ function EquipmentModalContent({
       }
 
       if (result.success) {
+        clearDraft();
         onSave();
         resetForm();
         onClose();
@@ -207,12 +211,13 @@ function EquipmentModalContent({
       return;
     }
     
-    if (isDirty) {
+    if (isDirty || recovered) {
       const confirmClose = window.confirm(
         'You have unsaved changes. Are you sure you want to close?'
       );
       if (!confirmClose) return;
     }
+    clearDraft();
     resetForm();
     onClose();
   };
@@ -321,7 +326,7 @@ function EquipmentModalContent({
 
 // Main component with provider wrapper
 const EquipmentModal: React.FC<EquipmentModalProps> = ({ isOpen, onClose, onSave, equipment, title, mode = 'create' }) => {
-  if (!isOpen) return null;
+  const restored = useInitialDraft('equipment', isOpen && mode !== 'view', equipment?.id);
 
   // Prepare initial equipment data
   const initialEquipmentData = useMemo(() => {
@@ -356,8 +361,10 @@ const EquipmentModal: React.FC<EquipmentModalProps> = ({ isOpen, onClose, onSave
     return undefined;
   }, [equipment]);
 
+  if (!isOpen) return null;
+
   return (
-    <EquipmentCreationProvider initialEquipment={initialEquipmentData}>
+    <EquipmentCreationProvider initialEquipment={restored ?? initialEquipmentData}>
       <EquipmentModalContent 
         onClose={onClose}
         onSave={onSave}

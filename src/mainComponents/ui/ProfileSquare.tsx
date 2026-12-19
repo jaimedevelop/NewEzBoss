@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, Check, X, User, Pencil } from 'lucide-react';
 import { BugReportButton } from '../../components/reports/BugReport';
@@ -63,13 +63,21 @@ function AccountLabel({ email, image }: Pick<Account, 'email' | 'image'>) {
 }
 
 interface Props {
+  children?: ReactNode;
   onSignOut: () => void;
   signingOut: boolean;
 }
 
+// The incoming layer waits for the outgoing layer to finish fading.
+const fadeIn = 'opacity-100 motion-safe:delay-75 motion-safe:ease-out';
+const fadeOut = 'pointer-events-none opacity-0 motion-safe:ease-in';
+
+const visibleLayer = `visible ${fadeIn}`;
+const hiddenLayer = `invisible ${fadeOut}`;
+
 const action = 'flex flex-col items-center justify-center gap-2 pt-5 text-sm font-semibold text-white motion-safe:transition-colors motion-safe:duration-150 hover:bg-slate-700 focus-visible:bg-slate-700 focus-visible:outline-orange-400 disabled:opacity-50';
 
-export default function ProfileSquare({ onSignOut, signingOut }: Props) {
+export default function ProfileSquare({ onSignOut, signingOut, children }: Props) {
   const navigate = useNavigate();
   const { myPermissions, userProfile, currentUser, accountKind, canAccessPage } = useAuthContext();
   const fullName = [userProfile?.firstName, userProfile?.lastName].filter(Boolean).join(' ');
@@ -160,7 +168,7 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
   return (
     <div className="relative">
       <div className="relative z-20"><BugReportButton /></div>
-      <div ref={root}
+      <div ref={root} className="relative"
         onPointerEnter={event => { if (event.pointerType === 'mouse') setHover(true); }}
         onPointerLeave={() => setHover(false)}
         onFocus={event => { if (!trigger.current?.contains(event.target) && event.target.matches(':focus-visible')) setRevealed(true); }}
@@ -179,7 +187,7 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
         }}
       >
         <button ref={trigger} type="button" aria-label={`Profile actions for ${name || email}`}
-          className={`flex w-full flex-col items-center gap-2 px-4 py-4 motion-safe:transition-opacity motion-safe:duration-150 ${split ? 'pointer-events-none opacity-0' : ''}`}
+          className={`flex w-full flex-col items-center gap-2 px-4 py-4 motion-safe:transition-opacity motion-safe:duration-75 ${split ? fadeOut : fadeIn}`}
           onClick={() => setRevealed(true)}>
           <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-slate-700">
             {userProfile?.profilePictureUrl
@@ -191,7 +199,7 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
             <span className="block truncate text-xs text-gray-400">{email}</span>
           </span>
         </button>
-        <div className={`absolute inset-0 grid grid-cols-2 divide-x divide-slate-600 motion-safe:transition-[opacity,visibility] motion-safe:duration-150 ${split ? 'visible opacity-100' : 'invisible pointer-events-none opacity-0'}`}
+        <div className={`absolute inset-0 grid grid-cols-2 divide-x divide-slate-600 motion-safe:transition-[opacity,visibility] motion-safe:duration-75 ${split ? visibleLayer : hiddenLayer}`}
           aria-hidden={!split}>
           <button type="button" className={action} tabIndex={split ? 0 : -1}
             disabled={accountKind !== 'employee' && !canAccessPage('settings')}
@@ -234,6 +242,14 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
           {open && <SignOutButton popup onSignOut={onSignOut} signingOut={busy || signingOut} />}
         </div>
       </div>
+      {children && (
+        <div aria-hidden={split}
+          className={`grid motion-safe:transition-[grid-template-rows] motion-safe:duration-150 motion-safe:ease-in-out ${split ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}>
+          <div className={`min-h-0 flow-root motion-safe:transition-[opacity,visibility] motion-safe:duration-75 ${!split ? visibleLayer : hiddenLayer}`}>
+            {children}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -146,7 +146,7 @@
 
 .ez-password-pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -178,3 +178,14 @@
 }
 
 .ez-signup-prompt { width: 100%; text-align: center; }
+.ez-identity-form { container-type: inline-size; }
+@container (min-width: 312px) {
+  .ez-password-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.ez-password-rules .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

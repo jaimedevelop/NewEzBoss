@@ -14,7 +14,7 @@ test('invitation confirmation survives account refresh and reload and stays scop
       window.fetch=async(url)=>({ok:!window.fail,json:async()=>window.fail?{error:'Acceptance failed'}:
         url.endsWith('/accept')?{status:'accepted',membershipId:'membership-a'}:
         url.endsWith('/employee-profile')?{profile:{},complete:false}:
-        {company:'Test Company',position:'Employee',continuation:'new-invitation'}});
+        {company:'Test Company',position:'Employee',continuation:'a'.repeat(43)}});
       const root=createRoot(document.getElementById('root'));
       window.render=()=>root.render(<Onboarding/>);
       window.refresh=async()=>{root.render(null);await new Promise(r=>setTimeout(r,20));window.render()};
@@ -41,9 +41,17 @@ test('invitation confirmation survives account refresh and reload and stays scop
       await page.addScriptTag({content:outputFiles[0].text});
       await page.getByText(/New to EzBoss/).waitFor();
       await page.getByRole('button',{name:'Create account'}).click();
+      await page.waitForFunction(()=>window.redirect);
       assert.equal(await page.evaluate(()=>window.redirect.authorizationParams.screen_hint),'signup');
-      assert.equal(await page.evaluate(()=>window.redirect.appState.returnTo),'/employee-account');
-      assert.equal(await page.evaluate(()=>sessionStorage.getItem('ezboss.employee.continuation')),'new-invitation');
+      const destination=await page.evaluate(()=>window.redirect.appState.returnTo);
+      assert.match(destination,/^\/employee-account\?resume=[0-9a-f]{64}$/);
+      assert.equal(await page.evaluate(()=>sessionStorage.getItem('ezboss.employee.continuation')),'a'.repeat(43));
+      await page.evaluate(()=>sessionStorage.clear());
+      await page.goto('https://app.test'+destination);
+      await page.addScriptTag({content:outputFiles[0].text});
+      await page.getByText('Join Test Company as Employee.').waitFor();
+      assert.equal(await page.evaluate(()=>location.search),'');
+      assert.equal(await page.evaluate(()=>sessionStorage.getItem('ezboss.employee.continuation')),'a'.repeat(43));
     }
     await page.goto('https://app.test/employee-account?fresh');
     await page.evaluate(()=>sessionStorage.setItem('ezboss.employee.continuation','invitation-a'));

@@ -66,6 +66,7 @@ export interface LaborFormData {
 // ─── State ────────────────────────────────────────────────────────────────────
 
 interface LaborCreationState {
+  isDirty: boolean;
   formData: LaborFormData;
 }
 
@@ -74,6 +75,7 @@ interface LaborCreationState {
 type LaborCreationAction =
   | { type: 'UPDATE_FORM_DATA'; field: keyof LaborFormData; value: any }
   | { type: 'RESET_FORM' }
+  | { type: 'INITIALIZE'; formData: LaborFormData }
   | { type: 'SET_FORM_DATA'; formData: LaborFormData }
   // Flat Rate
   | { type: 'ADD_FLAT_RATE_ENTRY' }
@@ -118,7 +120,7 @@ const initialFormData: LaborFormData = {
   isActive: true,
 };
 
-const initialState: LaborCreationState = { formData: initialFormData };
+const initialState: LaborCreationState = { formData: initialFormData, isDirty: false };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -148,6 +150,9 @@ function blankMaterialEntry(): MaterialFormEntry {
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
 function laborCreationReducer(state: LaborCreationState, action: LaborCreationAction): LaborCreationState {
+  if (action.type === 'INITIALIZE') return { formData: action.formData, isDirty: false };
+  if (action.type === 'RESET_FORM') return initialState;
+  state = { ...state, isDirty: true };
   const fd = state.formData;
 
   switch (action.type) {
@@ -157,8 +162,6 @@ function laborCreationReducer(state: LaborCreationState, action: LaborCreationAc
     case 'SET_FORM_DATA':
       return { ...state, formData: action.formData };
 
-    case 'RESET_FORM':
-      return { ...state, formData: initialFormData };
 
     // ── Flat Rate ──────────────────────────────────────────────────────────────
     case 'ADD_FLAT_RATE_ENTRY':
@@ -283,6 +286,7 @@ interface LaborCreationContextType {
   state: LaborCreationState;
   updateFormData: (field: keyof LaborFormData, value: any) => void;
   resetForm: () => void;
+  initializeForm: (formData: LaborFormData) => void;
   setFormData: (formData: LaborFormData) => void;
   // Flat Rate
   addFlatRateEntry: () => void;
@@ -319,6 +323,7 @@ export const LaborCreationProvider: React.FC<{ children: ReactNode }> = ({ child
     state,
     updateFormData: (field, value) => dispatch({ type: 'UPDATE_FORM_DATA', field, value }),
     resetForm: () => dispatch({ type: 'RESET_FORM' }),
+    initializeForm: (formData) => dispatch({ type: 'INITIALIZE', formData }),
     setFormData: (formData) => dispatch({ type: 'SET_FORM_DATA', formData }),
 
     addFlatRateEntry: () => dispatch({ type: 'ADD_FLAT_RATE_ENTRY' }),

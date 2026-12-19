@@ -1,3 +1,4 @@
+import { confirmSignOut } from '../../services/confirmSignOut';
 import { betterAuthEnabled } from '../../services/authMode';
 import { authRequest } from '../../services/authClient';
 import { useEffect, useRef, useState } from 'react';
@@ -47,6 +48,7 @@ export default function EmployeeAccountOnboarding() {
   const [busy,setBusy]=useState(false);
   const [invitationAttempt,setInvitationAttempt]=useState(0);
   const [acceptedSubject,setAcceptedSubject]=useState(()=>sessionStorage.getItem(ACCEPTED_KEY));
+  const resume=new URLSearchParams(window.location.search).get('resume');
   const hasInvitationToken=new URLSearchParams(window.location.hash.slice(1)).has('token');
   const showAcceptance=window.location.pathname==='/employee-account' && !hasInvitationToken && !continuation &&
     isAuthenticated && (acceptedSubject===user?.sub || accountKind==='employee');
@@ -80,7 +82,13 @@ export default function EmployeeAccountOnboarding() {
           // Only remove the credential after the continuation is durably captured.
           window.history.replaceState(null,'',window.location.pathname);
           if(active){setContinuation(captured.continuation);setPreview(captured);setError('');}
-        } else if(continuation && accountKind!=='employee') {
+        } else if(resume && isAuthenticated && user?.email_verified && accountKind!=='employee'){
+          const data=await request('/employee-account-invitations/resume',{resume},true);
+          if(!active || accepting.current || generation!==invitationGeneration.current)return;
+          sessionStorage.setItem(KEY,data.continuation);
+          window.history.replaceState(null,'',window.location.pathname);
+          setContinuation(data.continuation);setPreview(data);setError('');
+        } else if(continuation && !resume && accountKind!=='employee') {
           const data=await loadInvitation('/employee-account-invitations/continuation/preview',{continuation});
           if(active && !accepting.current && generation===invitationGeneration.current){setPreview(data);setError('');}
         }
@@ -95,7 +103,7 @@ export default function EmployeeAccountOnboarding() {
       }
     })();
     return ()=>{active=false;};
-  },[accountKind,invitationAttempt]);
+  },[accountKind,invitationAttempt,isAuthenticated,user?.email_verified,user?.sub]);
   useEffect(()=> {
     if(accountKind!=='employee')return;
     let active=true;
@@ -149,7 +157,13 @@ export default function EmployeeAccountOnboarding() {
         sessionStorage.setItem(KEY,captured.continuation);
       }
       // Reauthentication allows another account without a logout return URL.
-      await loginWithRedirect({appState:{returnTo:'/employee-account'},authorizationParams:{redirect_uri:window.location.origin+'/employee-account',...(signup?{screen_hint:'signup'}:{prompt:'login'})}});
+      let returnTo='/employee-account';
+      const saved=sessionStorage.getItem(KEY);
+      if(betterAuthEnabled && saved && /^[A-Za-z0-9_-]{43}$/.test(saved)){
+        const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(saved));
+        returnTo+='?resume='+Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+      }
+      await loginWithRedirect({appState:{returnTo},authorizationParams:{redirect_uri:window.location.origin+'/employee-account',...(signup?{screen_hint:'signup'}:{prompt:'login'})}});
     } catch(e){setError((e as Error).message);}
     finally{setBusy(false);}
   }
@@ -182,10 +196,10 @@ export default function EmployeeAccountOnboarding() {
         <button className="secondary" type="button" disabled={busy} onClick={()=>void save(false)}>Save progress</button>
         <button className="primary" disabled={busy} type="submit">Finish profile</button>
       </form>
-    </>:!hasInvitationToken && !continuation && !error ? <p>Reopen the original invitation link in your email to join your company. If you just verified your email, you can also return to the original invitation tab and sign in.</p> : <>
+    </>:resume && !error ? (isAuthenticated ? <p>Restoring your invitation…</p> : <button className="primary" onClick={()=>void loginWithRedirect({appState:{returnTo:window.location.pathname+window.location.search}})}>Sign in to continue</button>) : !hasInvitationToken && !continuation && !error ? <p>Reopen the original invitation link in your email to join your company. If you just verified your email, you can also return to the original invitation tab and sign in.</p> : <>
       {error && <button className="secondary" disabled={busy} onClick={()=>{setError('');setInvitationAttempt(value=>value+1);}}>Try again</button>}
       {preview && <p>Join {preview.company || 'your company'} as {preview.position}.</p>}
-      {!isAuthenticated?<><p>New to EzBoss? Create an account with the email address that received this invitation. Already have an account? Sign in with that address.</p><button className="primary" disabled={!preview||busy} onClick={()=>authenticate(true)}>Create account</button><button className="secondary ml-3" disabled={!preview||busy} onClick={()=>authenticate()}>Sign in</button><p>After verifying your email, return here and choose Accept invitation and join company.</p></>:<>
+      {!isAuthenticated?<><p>New to EzBoss? Create an account with the email address that received this invitation. Already have an account? Sign in with that address.</p><button className="primary" disabled={!preview||busy} onClick={()=>authenticate(true)}>Create account</button><button className="secondary ml-3" disabled={!preview||busy} onClick={()=>authenticate()}>Sign in</button><p>After verification, choose Accept invitation and join company.</p></>:<>
         <p>Signed in as {user?.email}. Acceptance requires the verified email addressed by this invitation.</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button className="flex min-h-12 items-center justify-center rounded-lg border border-transparent bg-orange-600 px-4 py-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50" disabled={(!hasInvitationToken&&!continuation)||busy||user?.email_verified!==true} onClick={()=>void accept()}>Accept invitation and join company</button>
@@ -199,6 +213,6 @@ export default function EmployeeAccountOnboarding() {
         </div>}
       </>}
     </>}
-    {accountKind==='employee' && <button className="employee-signout" onClick={()=>void logout({logoutParams:{returnTo:window.location.origin}})}>Sign out</button>}
+    {accountKind==='employee' && <button className="employee-signout" onClick={() => { if (confirmSignOut(true)) void logout({logoutParams:{returnTo:window.location.origin}}); }}>Sign out</button>}
   </section><p className="employee-entry-note">Your team. Your work. All connected.</p></div></main>;
 }

@@ -1,3 +1,4 @@
+import { useResumeInventory } from '../inventoryDraft';
 import { laborMaterialSubtotal } from '../../../services/inventory/labor/materialPricing';
 import { buildClientPricingPreview } from './components/clientPricingPreview';
 import { useInventoryDeletion } from '../useInventoryDeletion';
@@ -44,6 +45,12 @@ export const Labor: React.FC = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState<LaborItem | null>(null);
   const [viewOnly, setViewOnly] = useState(false);
+  useResumeInventory<LaborItem>('labor', (item) => {
+    setEditingItem(item);
+    setViewOnly(false);
+    setShowModal(true);
+  });
+
 
   const [showClientPricingTemplates, setShowClientPricingTemplates] = useState(false);
 

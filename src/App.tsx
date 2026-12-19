@@ -1,3 +1,4 @@
+import { confirmSignOut } from './services/confirmSignOut';
 import Attendance from './pages/employee/Attendance';
 import { useIdentityAuth } from './contexts/IdentityAuth';
 import { betterAuthEnabled } from './services/authMode';
@@ -134,7 +135,7 @@ const AppRoutes: React.FC = () => {
   };
   if(betterAuthEnabled && identityPages[location.pathname])return <IdentityPage mode={identityPages[location.pathname]} />;
   // Actor-scoped account requests remain reachable when company discovery fails.
-  if (location.pathname === '/account-requests' && isAuthenticated && !auth0Error) return <main className="mx-auto max-w-2xl space-y-4 p-4"><AccountLifecycleSection key={currentUser?.uid ?? "pending-identity"} /><button className="min-h-11 underline" onClick={() => void signOut()}>Sign out</button></main>;
+  if (location.pathname === '/account-requests' && isAuthenticated && !auth0Error) return <main className="mx-auto max-w-2xl space-y-4 p-4"><AccountLifecycleSection key={currentUser?.uid ?? "pending-identity"} /><button className="min-h-11 underline" onClick={() => { if (confirmSignOut(true)) void signOut(); }}>Sign out</button></main>;
   if (window.location.pathname === '/employee-account' && !auth0Error) return <EmployeeAccountOnboarding />;
   if (isLoading) return <LoadingScreen startup={!isAuthenticated} />;
 
@@ -171,7 +172,7 @@ const AppRoutes: React.FC = () => {
           </p>
           <button className="mt-4 rounded bg-orange-600 px-4 py-2 text-white" onClick={() => void retryInitialization()}>{needsSignIn ? 'Continue sign in' : 'Try again'}</button>
           <Link className="block min-h-11 py-3 underline" to="/account-requests">Account requests and terms</Link>
-          <button className="ml-4 text-gray-700 underline" onClick={() => void signOut()}>Sign out</button>
+          <button className="ml-4 text-gray-700 underline" onClick={() => { if (confirmSignOut(true)) void signOut(); }}>Sign out</button>
         </div>
       </div>
     );

@@ -1,3 +1,4 @@
+import { confirmSignOut } from '../../services/confirmSignOut';
 import { ArrowRight, Building2, LogOut } from 'lucide-react';
 import { useAuthContext } from '../../contexts/AuthContext';
 
@@ -20,7 +21,7 @@ export default function CompanySelection() {
             <ArrowRight size={18} aria-hidden="true" />
           </button>)}
         </div>
-        <button className="employee-signout" onClick={() => void signOut()}><LogOut size={16} aria-hidden="true" /> Sign out</button>
+        <button className="employee-signout" onClick={() => { if (confirmSignOut(true)) void signOut(); }}><LogOut size={16} aria-hidden="true" /> Sign out</button>
       </section>
       <p className="employee-entry-note">Your team. Your work. All connected.</p>
     </div>
