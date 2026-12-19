@@ -66,7 +66,7 @@ interface Props {
   signingOut: boolean;
 }
 
-const action = 'flex flex-col items-center justify-center gap-2 pt-5 text-sm font-semibold text-white hover:bg-slate-700 focus-visible:bg-slate-700 focus-visible:outline-orange-400 disabled:opacity-50';
+const action = 'flex flex-col items-center justify-center gap-2 pt-5 text-sm font-semibold text-white motion-safe:transition-colors motion-safe:duration-150 hover:bg-slate-700 focus-visible:bg-slate-700 focus-visible:outline-orange-400 disabled:opacity-50';
 
 export default function ProfileSquare({ onSignOut, signingOut }: Props) {
   const navigate = useNavigate();
@@ -163,7 +163,7 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
         }}
       >
         <button ref={trigger} type="button" aria-label={`Profile actions for ${name || email}`}
-          className={`flex w-full flex-col items-center gap-2 px-4 py-4 ${split ? 'pointer-events-none opacity-0' : ''}`}
+          className={`flex w-full flex-col items-center gap-2 px-4 py-4 motion-safe:transition-opacity motion-safe:duration-150 ${split ? 'pointer-events-none opacity-0' : ''}`}
           onClick={() => setRevealed(true)}>
           <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-slate-700">
             {userProfile?.profilePictureUrl
@@ -175,22 +175,21 @@ export default function ProfileSquare({ onSignOut, signingOut }: Props) {
             <span className="block truncate text-xs text-gray-400">{email}</span>
           </span>
         </button>
-        {split && (
-          <div className="absolute inset-0 grid grid-cols-2 divide-x divide-slate-600">
-            <button type="button" className={action}
-              disabled={accountKind !== 'employee' && !canAccessPage('settings')}
-              onClick={() => {
-                dismiss();
-                navigate(accountKind === 'employee' ? '/my-profile' : '/settings');
-              }}>
-              <Pencil size={22} />Edit Profile
-            </button>
-            <button type="button" ref={toggle} className={action} aria-expanded={open}
-              onClick={() => setOpen(!open)}>
-              <ArrowLeftRight size={22} />Switch Account
-            </button>
-          </div>
-        )}
+        <div className={`absolute inset-0 grid grid-cols-2 divide-x divide-slate-600 motion-safe:transition-[opacity,visibility] motion-safe:duration-150 ${split ? 'visible opacity-100' : 'invisible pointer-events-none opacity-0'}`}
+          aria-hidden={!split}>
+          <button type="button" className={action} tabIndex={split ? 0 : -1}
+            disabled={accountKind !== 'employee' && !canAccessPage('settings')}
+            onClick={() => {
+              dismiss();
+              navigate(accountKind === 'employee' ? '/my-profile' : '/settings');
+            }}>
+            <Pencil size={22} />Edit Profile
+          </button>
+          <button type="button" ref={toggle} className={action} tabIndex={split ? 0 : -1} aria-expanded={open}
+            onClick={() => setOpen(!open)}>
+            <ArrowLeftRight size={22} />Switch Account
+          </button>
+        </div>
         <div className={`absolute inset-x-2 top-full z-30 origin-top rounded-xl border border-slate-600 bg-slate-800 text-sm text-white shadow-xl transition duration-150 motion-reduce:transition-none ${open ? 'visible translate-y-1 opacity-100' : 'invisible -translate-y-2 opacity-0'}`}>
           <div className="max-h-[max(3rem,calc(100dvh-16rem))] overflow-y-auto p-1">
             {accounts.map((account, index) => (
