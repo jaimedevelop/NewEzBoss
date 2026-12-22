@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>EzBoss · MPT-II test receipt</title></head>
+<body><div id="root"></div>
+<script type="module">
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {MemoryRouter} from 'react-router-dom';
+import {authContext} from './src/contexts/authContextValue';
+import ReceiptView from './src/pages/pointOfSale/ReceiptView';
+import './src/index.css';
+import './src/pages/pointOfSale/pointOfSale.css';
+const order = {
+  customerName: 'TEST ONLY - NO SALE',
+  lineItems: [
+    {id:'1', name:'Bisofice MPT-II', description:'58 mm alignment test', quantity:2, unitPrice:3.50, total:7},
+    {id:'2', name:'Long item name for checking line wrapping', quantity:1, unitPrice:3, total:3}
+  ],
+  subtotal:10, taxRate:7, tax:0.70, total:10.70
+};
+const h=React.createElement;
+if(import.meta.env.DEV) createRoot(document.getElementById('root')).render(
+  h(MemoryRouter,null,h(authContext.Provider,{value:{memberships:[]}},
+    h(ReceiptView,{order,transactionId:'sample'}))));
+</script></body></html>

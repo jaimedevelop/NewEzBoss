@@ -157,7 +157,11 @@ export default function IdentityPage({mode}:{mode:Mode}) {
   </form>
   {mode === 'login' && (
    <div className="ez-identity-actions">
-    {config?.providers?.includes('google') && (
+    {config?.providers?.includes('google') && (import.meta.env.DEV && import.meta.env.EZBOSS_LOCAL_GOOGLE_ID ? (
+     <LocalGoogleLogin onCredential={(token, nonce) => void alternative(() =>
+       authRequest('/sign-in/social', { provider: 'google', idToken: { token, nonce } })
+     )} />
+    ) : (
      <button type="button" className="ez-google-sign-in" disabled={busy} onClick={() => void alternative(() => authClient.signIn.social({
       provider: 'google',
       requestSignUp: config.googleMigrationEnabled === true,
@@ -167,10 +171,50 @@ export default function IdentityPage({mode}:{mode:Mode}) {
       <img src="/brands/google/google-g.png" alt="" width="20" height="20" />
       Continue with Google
      </button>
-    )}
+    ))}
     <Link to={'/forgot-password' + suffix}>Forgot password?</Link>
    </div>
   )}
   <div className="ez-auth-alternate">{mode!=='login'&&<Link to={'/landing/login'+suffix}>Sign in</Link>}{mode!=='signup'&&<Link to={'/landing/signup'+suffix}>Create account</Link>}</div>
  </AuthLayout>;
+}
+
+type GoogleIdentity = {
+  initialize(options: {client_id: string; nonce: string; callback: (data: {credential: string}) => void}): void;
+  renderButton(element: HTMLElement, options: Record<string, string>): void;
+};
+
+function LocalGoogleLogin({onCredential}: {onCredential: (token: string, nonce: string) => void}) {
+  const container = useRef<HTMLDivElement>(null);
+  const latest = useRef(onCredential);
+  latest.current = onCredential;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const target = container.current!;
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.onerror = () => setFailed(true);
+    script.onload = () => {
+      const identity = (window as Window & {google?: {accounts: {id: GoogleIdentity}}}).google?.accounts.id;
+      if (!identity) return setFailed(true);
+      const nonce = crypto.randomUUID();
+      identity.initialize({
+        client_id: import.meta.env.EZBOSS_LOCAL_GOOGLE_ID,
+        nonce,
+        callback: ({credential}) => {
+          if (target.isConnected) latest.current(credential, nonce);
+        },
+      });
+      identity.renderButton(target, {type: 'standard', size: 'large', text: 'continue_with'});
+    };
+    document.head.appendChild(script);
+    return () => {
+      script.onload = script.onerror = null;
+      script.remove();
+      target.replaceChildren();
+    };
+  }, []);
+  return failed ? <p role="alert">Google sign-in could not load. Check your connection or use email.</p>
+    : <div ref={container} className="flex justify-center" />;
 }
