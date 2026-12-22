@@ -67,7 +67,7 @@ export const createEstimate = async (estimateData: EstimateData): Promise<string
 export const createEstimateRow = async (
   estimateData: EstimateData,
   creationRequestId?: string,
-  options?: { pointOfSale: true; issuePosInvoice?: boolean },
+  options?: { pointOfSale?: true; issuePosInvoice?: boolean; leadId?: string },
 ): Promise<ApiEstimateRow> => {
   try {
     // If the caller supplies estimateNumber (e.g. the user edited the
@@ -77,6 +77,7 @@ export const createEstimateRow = async (
       creationRequestId,
       estimateNumber: (estimateData as any).estimateNumber,
       ...buildScalarPayload(estimateData),
+      leadId: options?.leadId,
       companyContactAdditions: companyContactAdditions(estimateData.clientSnapshot),
       status: estimateData.status || 'draft',
       lineItems: lineItemsToApiPayload(estimateData.lineItems ?? []),

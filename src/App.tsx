@@ -27,6 +27,7 @@ const Labor = React.lazy(() => import('./pages/inventory/labor/Labor'));
 const Tools = React.lazy(() => import('./pages/inventory/tools/Tools'));
 const Equipment = React.lazy(() => import('./pages/inventory/equipment/Equipment'));
 const Estimates = React.lazy(() => import('./pages/estimates/Estimates'));
+const Leads = React.lazy(() => import('./pages/leads/Leads'));
 const Purchasing = React.lazy(() => import('./pages/purchasing/Purchasing'));
 const Settings = React.lazy(() => import('./pages/settings/Settings'));
 import Browser from './pages/browser/Browser';
@@ -94,7 +95,7 @@ const PageGuard: React.FC<{ pageKey: string | string[]; children: React.ReactNod
   if (accountKind === 'employee' && route === '/collections/ai') return <div role="status" className="card mx-auto max-w-lg p-6 text-sm leading-6 text-slate-600">AI collection creation is unavailable for employee accounts.</div>;
   if (accountKind === 'employee' && /^\/collections\/(new|create)$/.test(route) && !canPerform('write:collections')) return <Navigate to="/collections" replace />;
   if (pageKey === 'estimate-requests' && !canPerform('read:estimate-requests')) return <Navigate to={landingPage} replace />;
-  if ((route === '/claims' && !canPerform('read:estimates')) ||
+  if ((['/claims', '/leads'].includes(route) && !canPerform('read:estimates')) ||
     (route === '/attendance' && !(accountKind === 'employee' && canPerform('own:attendance')) && !canPerform('read:employees'))) return <Navigate to={landingPage} replace />;
   if (!canAccessPage(pageKey)) return <Navigate to={landingPage} replace />;
   if (accountKind === 'employee' && !employeeOperationsEnabled && !(Array.isArray(pageKey) ? pageKey : [pageKey]).some(key => employeeEnabledPages.includes(key) && canAccessPage(key))) return <div role="status" className="rounded bg-white p-6"><h1 className="text-xl font-semibold">Company page unavailable</h1><p>This page is currently unavailable for employee accounts. Contact your company owner for access to a supported workspace.</p></div>;
@@ -225,6 +226,7 @@ const AppRoutes: React.FC = () => {
                   <Route path="/browser/company/:slug" element={<CompanyDetails />} />
                   <Route path="/estimate-requests/*" element={<PageGuard pageKey="estimate-requests"><CompanyEstimateRequests /></PageGuard>} />
                   <Route path="/claims" element={<PageGuard pageKey="claims"><Claims /></PageGuard>} />
+                  <Route path="/leads" element={<PageGuard pageKey="estimates"><Leads /></PageGuard>} />
                   <Route path="/projects/*" element={<PageGuard pageKey="projects"><Projects /></PageGuard>} />
                   <Route path="/collections" element={<PageGuard pageKey="collections"><Collections /></PageGuard>} />
                   <Route path="/collections/new" element={<PageGuard pageKey="collections"><CollectionCreationForm /></PageGuard>} />

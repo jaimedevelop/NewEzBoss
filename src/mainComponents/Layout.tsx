@@ -6,6 +6,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
+  UsersRound,
   Search,
   FolderOpen,
   DollarSign,
@@ -97,6 +98,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigation = [
     { name: 'Attendance', href: '/attendance', icon: ClipboardList, key: 'attendance' },
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, key: 'dashboard' },
+    { name: 'Leads', href: '/leads', icon: UsersRound, key: 'estimates' },
     { name: 'Estimates', href: '/estimates', icon: EstimateWritingIcon, key: 'estimates' },
     { name: 'Projects', href: '/projects', icon: FolderOpen, key: 'projects' },
     { name: 'Inventory', href: '/inventory', icon: InventoryPackingIcon, key: 'inventory' },
@@ -114,6 +116,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     { name: 'Database Management', href: '/database-management', icon: Database, key: 'database-management' },
   ].filter((item) => item.key === 'attendance' ? canAccessPage('attendance') && ((accountKind === 'employee' && canPerform('own:attendance')) || canPerform('read:employees')) : item.key === 'reports' ? isSuperuser : item.key === 'browser'
     ? activeMemberships.some(m => m.id === membershipId)
+    : item.href === '/leads' ? canAccessPage('estimates') && canPerform('read:estimates')
     : item.key === 'claims' ? canAccessPage('claims') && canPerform('read:estimates')
     : item.key === 'estimate-requests'
       ? canAccessPage('estimate-requests') && canPerform('read:estimate-requests')

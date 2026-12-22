@@ -3,6 +3,7 @@ import { quoteDescription } from '../../../services/estimates/laborQuote';
 import { formatDollarAmount } from '../../../mainComponents/forms/CurrencyInput';
 import { estimatesApiRequest } from '../../../services/estimates/estimatesApi';
 import React, { useState, useEffect } from 'react';
+import { loadLeads, type Lead } from '../../leads/api';
 import { AddLineItemsControl } from './AddLineItemsControl';
 import { normalizeDefaultTaxRate } from './defaultTaxRate';
 import { createPortal } from 'react-dom';
@@ -260,7 +261,32 @@ const SortableLineItemRow = ({ item, children }: { item: LineItem; children: Rea
   </tr>;
 };
 
-export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEstimateCreated }) => {
+export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = props => {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const id = params.get('leadId');
+  const [lead, setLead] = useState<Lead>();
+  const [failed, setFailed] = useState(false);
+  const conflict = ['parent','projectId','posTransaction','mode'].some(key => params.has(key));
+  useEffect(() => {
+    if (!id || conflict) return;
+    let active = true;
+    setFailed(false);
+    loadLeads().then(({items}) => {
+      if (!active) return;
+      const match = items.find(item => item.id === id);
+      if (!match || match.status !== 'closed' || match.unavailable) setFailed(true);
+      else if (match.estimateId) navigate('/estimates/'+match.estimateId, {replace:true});
+      else setLead(match);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [id, conflict, navigate]);
+  if (id !== null && (!id || conflict || failed)) return <div role="alert">Lead unavailable. <button onClick={() => navigate('/leads')}>Return to Leads</button></div>;
+  if (id && lead?.id !== id) return <p>Loading lead…</p>;
+  return <EstimateEditor key={id} {...props} lead={id ? lead : undefined} />;
+};
+
+const EstimateEditor: React.FC<EstimateCreationFormProps & {lead?: Lead}> = ({ onEstimateCreated, lead }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -339,15 +365,15 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
     estimateNumber: '',
     poNumber: '',
     projectId: '',
-    customerName: posOrder?.customerName ?? '',
-    customerEmail: posOrder?.customerEmail ?? '',
-    customerPhone: posOrder?.customerPhone ?? '',
-    serviceAddress: '',
-    serviceAddress2: '',
-    serviceCity: '',
-    serviceState: '',
-    serviceZipCode: '',
-    projectDescription: posOrder?.projectDescription ?? '',
+    customerName: lead?.customerName ?? posOrder?.customerName ?? '',
+    customerEmail: lead?.customerEmail ?? posOrder?.customerEmail ?? '',
+    customerPhone: lead?.customerPhone ?? posOrder?.customerPhone ?? '',
+    serviceAddress: lead?.serviceAddress ?? '',
+    serviceAddress2: lead?.serviceAddress2 ?? '',
+    serviceCity: lead?.serviceCity ?? '',
+    serviceState: lead?.serviceState ?? '',
+    serviceZipCode: lead?.serviceZipCode ?? '',
+    projectDescription: lead ? lead.jobDescription || lead.leadName : posOrder?.projectDescription ?? '',
     lineItems: posOrder?.lineItems.map(item => ({
       ...item, quantity: String(item.quantity), unitPrice: String(item.unitPrice),
     })) ?? [],
@@ -868,7 +894,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
         estimateNumber: !isChangeOrder ? formData.estimateNumber.trim() : undefined,
         poNumber: formData.poNumber.trim(),
         clientSnapshot: selectedClient ? { ...selectedClient } : undefined,
-        customerId: selectedClient?.id ?? sourceProject?.clientId,
+        customerId: selectedClient?.id ?? sourceProject?.clientId ?? (lead?.customerId || undefined),
         customerName: formData.customerName.trim(),
         customerEmail,
         customerPhone: transactionId ? customerPhoneDigits(customerPhone) : customerPhone,
@@ -920,7 +946,7 @@ export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = ({ onEs
         // Create as regular Estimate; capture the server-assigned number
         // for display since we never generated one client-side.
         const issueImmediately = transactionId && formData.pictures.length === 0 && formData.documents.length === 0;
-        const row = await createEstimateRow(estimateData, transactionId ?? undefined, transactionId ? { pointOfSale: true, issuePosInvoice: Boolean(issueImmediately) } : undefined);
+        const row = await createEstimateRow(estimateData, transactionId ?? undefined, transactionId ? { pointOfSale: true, issuePosInvoice: Boolean(issueImmediately) } : lead ? { leadId: lead.id } : undefined);
         if (issueImmediately && row.issuedInvoiceId) {
           updateTransaction(storageKey, transactionId, { sourceId: String(row.id), invoiceId: String(row.issuedInvoiceId) });
           navigate(`/estimates/${row.issuedInvoiceId}`, { replace: true });
