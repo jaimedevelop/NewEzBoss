@@ -1,3 +1,4 @@
+import { confirmSignOut } from '../../../services/confirmSignOut';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
@@ -13,6 +14,7 @@ const ClientLayout: React.FC<ClientLayoutProps> = ({ clientUser, children }) => 
   const [signingOut, setSigningOut] = React.useState(false);
 
   const handleSignOut = async () => {
+    if (!confirmSignOut()) return;
     setSigningOut(true);
     try {
       await signOutClient();

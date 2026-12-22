@@ -8,6 +8,7 @@ import ReceiptView from './ReceiptView';
 import { CheckoutEditor, ItemEditor, SettingsEditor, iconButton, primary } from './Editors';
 import { calculateOrder, completeSale, isProductSalesEligible, money, orderDocument, prepareSale, productSalesLabel, readRegister, registerKey, saleItemSource } from './register';
 import type { CartLine, CheckoutMode, PendingSale, SavedRegister, SaleItem, Transaction } from './register';
+import { DOCUMENTS_UPDATED_EVENT, estimatesApiRequest } from '../../services/estimates/estimatesApi';
 import type { PaymentRecord } from '../../services/estimates/estimates.types';
 import './pointOfSale.css';
 
@@ -23,7 +24,8 @@ export default function PointOfSale() {
 function Register({ storageKey }: { storageKey: string }) {
   const location = useLocation();
   const { canPerform } = useAuthContext();
-  const canCheckout = canPerform('write:estimates') && canPerform('read:estimates');
+  const canReadSales = canPerform('read:estimates');
+  const canCheckout = canPerform('write:estimates') && canReadSales;
   const [saved, setSaved] = useState(() => readRegister(storageKey));
   const [cart, setCart] = useState<CartLine[]>([]);
   const [slot, setSlot] = useState<number>();
@@ -34,6 +36,39 @@ function Register({ storageKey }: { storageKey: string }) {
   const [completedSaleId, setCompletedSaleId] = useState<string>();
   const inFlight = useRef(false);
   const { slots, settings, pending, transactions = [] } = saved;
+  const [refundedSales, setRefundedSales] = useState<Set<string>>();
+  const [refundsFailed, setRefundsFailed] = useState(false);
+  const receiptParams = new URLSearchParams(location.search);
+  const viewingReceipt = receiptParams.has('receipt') || receiptParams.has('transaction');
+  const hasLinkedSales = transactions.some(row => row.sourceId);
+  useEffect(() => {
+    if (!hasLinkedSales || !canReadSales || viewingReceipt) return;
+    let request: AbortController;
+    const refresh = async () => {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      try {
+        const ids = await estimatesApiRequest<number[]>('/estimates/point-of-sale/refunds', { signal: controller.signal, cache: 'no-store' });
+        if (controller.signal.aborted) return;
+        setRefundedSales(new Set(ids.map(String)));
+        setRefundsFailed(false);
+      } catch {
+        if (controller.signal.aborted) return;
+        setRefundedSales(undefined);
+        setRefundsFailed(true);
+      }
+    };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener(DOCUMENTS_UPDATED_EVENT, refresh);
+    return () => {
+      request?.abort();
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener(DOCUMENTS_UPDATED_EVENT, refresh);
+    };
+  }, [hasLinkedSales, canReadSales, viewingReceipt]);
+
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key === storageKey) setSaved(readRegister(storageKey));
@@ -142,7 +177,6 @@ function Register({ storageKey }: { storageKey: string }) {
     void finish(sale);
   };
 
-  const receiptParams = new URLSearchParams(location.search);
   const transactionId = receiptParams.get('transaction');
   if (transactionId || receiptParams.has('receipt')) {
     const transaction = transactions.find(row => row.requestId === transactionId);
@@ -262,11 +296,16 @@ function Register({ storageKey }: { storageKey: string }) {
       </div>
       <section aria-labelledby="pos-history-heading" className="mx-auto mt-6 max-w-screen-2xl rounded-2xl border border-slate-200 bg-white shadow-sm">
         <h2 id="pos-history-heading" className="border-b border-slate-100 px-3 py-3 text-lg font-bold sm:px-5">Transaction History</h2>
+        {refundsFailed && canReadSales && <p role="status" className="px-3 py-2 text-xs text-amber-900 sm:px-5">Refund status is unavailable. Open a transaction to check its payments.</p>}
         {transactions.length ? <ul className="divide-y divide-slate-100">
-          {transactions.map(({ requestId, document, invoiceId }) => <li key={requestId}
+          {transactions.map(({ requestId, document, invoiceId, sourceId }) => <li key={requestId}
             className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-5 sm:px-5">
             <div className="min-w-0 break-words">
-              <p className="text-xs font-semibold tabular-nums text-orange-700">{receiptNumber(requestId)}</p>
+              <p className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums text-orange-700">
+                {receiptNumber(requestId)}
+                {canReadSales && sourceId && refundedSales?.has(sourceId) &&
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Refunded</span>}
+              </p>
               <p className="font-semibold">{document.customerName}</p>
               {document.customerPhone && <p className="text-xs text-slate-600">{document.customerPhone}</p>}
             </div>

@@ -30,3 +30,14 @@ test('linked invoice and server receipts win over the fallback', async () => {
     assert.deepEqual(mergePosReceipts([], ids, [{...sale, ...patch}]), []);
   }
 });
+
+test('receipt fallback keeps fully refunded sales and reports only net funds', async () => {
+  const { mergePosReceipts } = await helpers;
+  const [row] = mergePosReceipts([], ids, [{ ...sale, payments: [
+    { ...sale.payments[0], netReceivedCents: 0, refundedCents: 4000 },
+    sale.payments[1],
+  ] }]);
+  assert.equal(row.paymentSummary.paid, 0);
+  assert.equal(row.paymentSummary.refunded, 40);
+  assert.equal(row.paymentSummary.payments[0].amount, 0);
+});

@@ -14,7 +14,7 @@ test('invitation confirmation survives account refresh and reload and stays scop
       window.fetch=async(url)=>({ok:!window.fail,json:async()=>window.fail?{error:'Acceptance failed'}:
         url.endsWith('/accept')?{status:'accepted',membershipId:'membership-a'}:
         url.endsWith('/employee-profile')?{profile:{},complete:false}:
-        {company:'Test Company',position:'Employee',continuation:'new-invitation'}});
+        {company:'Test Company',position:'Employee',continuation:'a'.repeat(43)}});
       const root=createRoot(document.getElementById('root'));
       window.render=()=>root.render(<Onboarding/>);
       window.refresh=async()=>{root.render(null);await new Promise(r=>setTimeout(r,20));window.render()};
@@ -23,9 +23,9 @@ test('invitation confirmation survives account refresh and reload and stays scop
     bundle:true, write:false, format:'iife', jsx:'automatic',
     define:{'import.meta.env.VITE_API_URL':'"https://api.test"'},
     plugins:[{name:'session-mocks',setup(b){
-      b.onResolve({filter:/^@auth0\/auth0-react$|contexts\/AuthContext$/},a=>({path:a.path,namespace:'mock'}));
-      b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path.includes('auth0')?
-        `export const useAuth0=()=>({isAuthenticated:true,user:{sub:window.subject,email:'employee@example.com',email_verified:true},getAccessTokenSilently:async()=> 'token',logout:async()=>{},loginWithRedirect:async()=>{}})`:
+      b.onResolve({filter:/contexts\/IdentityAuth$|services\/authClient$|services\/authMode$|contexts\/AuthContext$/},a=>({path:a.path,namespace:'mock'}));
+      b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path.endsWith('authMode')?'export const betterAuthEnabled=true':a.path.endsWith('authClient')?'export const authRequest=async()=>({})':a.path.endsWith('IdentityAuth')?
+        `export const useIdentityAuth=()=>({isAuthenticated:!window.signedOut,user:{sub:window.subject,email:'employee@example.com',email_verified:true},getAccessTokenSilently:async()=> 'token',logout:async()=>{},loginWithRedirect:async options=>{window.redirect=options}})`:
         `export const useAuthContext=()=>({accountKind:window.kind,completeOnboarding:()=>window.refresh()})`}));
     }}],
   });
@@ -34,6 +34,26 @@ test('invitation confirmation survives account refresh and reload and stays scop
     const page=await browser.newPage();
     await page.route('https://app.test/**',r=>r.fulfill({body:'<div id="root"></div>',contentType:'text/html'}));
     await page.goto('https://app.test/employee-account');
+    for(const width of [390,1280]){
+      await page.setViewportSize({width,height:840});
+      await page.goto('https://app.test/employee-account?width='+width+'#token=first-invite');
+      await page.evaluate(()=>{window.signedOut=true});
+      await page.addScriptTag({content:outputFiles[0].text});
+      await page.getByText(/New to EzBoss/).waitFor();
+      await page.getByRole('button',{name:'Create account'}).click();
+      await page.waitForFunction(()=>window.redirect);
+      assert.equal(await page.evaluate(()=>window.redirect.authorizationParams.screen_hint),'signup');
+      const destination=await page.evaluate(()=>window.redirect.appState.returnTo);
+      assert.match(destination,/^\/employee-account\?resume=[0-9a-f]{64}$/);
+      assert.equal(await page.evaluate(()=>sessionStorage.getItem('ezboss.employee.continuation')),'a'.repeat(43));
+      await page.evaluate(()=>sessionStorage.clear());
+      await page.goto('https://app.test'+destination);
+      await page.addScriptTag({content:outputFiles[0].text});
+      await page.getByText('Join Test Company as Employee.').waitFor();
+      assert.equal(await page.evaluate(()=>location.search),'');
+      assert.equal(await page.evaluate(()=>sessionStorage.getItem('ezboss.employee.continuation')),'a'.repeat(43));
+    }
+    await page.goto('https://app.test/employee-account?fresh');
     await page.evaluate(()=>sessionStorage.setItem('ezboss.employee.continuation','invitation-a'));
     await page.addScriptTag({content:outputFiles[0].text});
     await page.getByRole('button',{name:'Accept invitation and join company'}).click();

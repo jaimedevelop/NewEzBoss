@@ -10,6 +10,7 @@ import { PaymentSchedule } from './PaymentScheduleModal.types';
  * Line item for estimate/invoice
  */
 export interface LineItem {
+  laborQuote?: import('./laborQuote').LaborQuote;
   id: string;
   name?: string;
   description: string;
@@ -35,6 +36,7 @@ export interface LineItem {
  * ✅ ADDED: Data for updating a line item
  */
 export interface LineItemUpdate {
+  laborQuote?: import('./laborQuote').LaborQuote;
   name?: string;
   description?: string;
   quantity?: number;
@@ -215,6 +217,8 @@ export type PaymentStatus = 'pending' | 'approved' | 'rejected';
 export interface PaymentRecord {
   id: string;
   amount: number;
+  netReceivedCents?: number;
+  refundedCents?: number;
   date: string;
   method: 'Cash' | 'Card' | 'Online' | 'Check' | 'Zelle' | 'Other' | 'Stripe' | 'PayPal';
   notes?: string;

@@ -1,5 +1,6 @@
 // src/services/estimates/estimates.inventory.ts
 
+import { initialScope, makeQuote, quoteDescription, quotePrice, selectProfile } from './laborQuote';
 import type { LineItem } from './estimates.types';
 import type { Collection, ItemSelection } from '../collections/collections.types';
 import type { InventoryProduct } from '../inventory/products/products.types';
@@ -46,6 +47,22 @@ function getItemPrice(item: any, type: 'product' | 'labor' | 'tool' | 'equipment
     default:
       return 0;
   }
+}
+
+// Collection quantity counts workers. Only an hours-based profile uses the
+// saved hours. For area/length, begin at the package allowance or one unit.
+function collectionLaborQuote(labor: LaborItem, selection: Partial<ItemSelection>) {
+  const profile = selectProfile(labor, selection.selectedClientProfileId);
+  if (!profile || profile.strategy === 'flat') return undefined;
+  const calculated = calculateLaborPricing(labor, {
+    ...selection, selectedClientProfileId: profile.id,
+  } as ItemSelection);
+  const hourly = profile.strategy === 'hourly_passthrough' || profile.unit === 'hours';
+  const scope = hourly ? calculated.effectiveHours : initialScope(labor, profile);
+  if (hourly && scope === 0 && profile.strategy !== 'measured') return undefined;
+  const quote = makeQuote(labor, profile, scope || 1);
+  quote.fixedCharges += calculated.additionalScopeCharge;
+  return quote;
 }
 
 export type CollectionImportInventory = {
@@ -97,6 +114,12 @@ export function resolveCollectionImportUnitPrice(
           ?? (labor.pricingProfiles?.find(profile => profile.isDefault) ?? labor.pricingProfiles?.[0])?.id;
         if (!labor.pricingProfiles?.some(profile => profile.id === profileId)) {
           throw new Error('The selected client pricing profile is unavailable. Review the collection before importing.');
+        }
+        const quote = collectionLaborQuote(labor, selection);
+        if (quote) {
+          const price = quotePrice(quote);
+          if (price == null) throw new Error('Review the labor measurement and pricing before importing.');
+          return price;
         }
         return calculateLaborPricing(labor, {
           ...selection, selectedClientProfileId: profileId,
@@ -181,17 +204,29 @@ function typedInventoryReference(
 export function convertInventoryItemToLineItem(
   item: any,
   type: 'product' | 'labor' | 'tool' | 'equipment',
-  quantity: number = 1,
-  priceStrategy: 'min' | 'max' = 'max'
+  quantity?: number,
+  priceStrategy: 'min' | 'max' = 'max',
+  profileId?: string
 ): LineItem {
-  const unitPrice = getItemPrice(item, type, priceStrategy);
+  const profile = type === 'labor' ? selectProfile(item, profileId) : undefined;
+  if (profileId && !profile) throw new Error('Client pricing profile unavailable.');
+  quantity ??= profile ? initialScope(item, profile) : 1;
+  const quote = profile && makeQuote(item, profile, quantity);
+  const unitPrice = quote ? quotePrice(quote) : getItemPrice(item, type, priceStrategy);
+  if (unitPrice == null) throw new Error('Check the client pricing unit, quantity and rate.');
+  const laborQuote = profile?.strategy === 'flat' ? undefined : quote;
+  if (laborQuote) quantity = 1;
+  const description = item.description ?? '';
+  const flatDescription = profile && item.pricingProfiles.length > 1
+    ? [description, profile.name].filter(Boolean).join('\n') : description;
 
   return {
     id: generateLineItemId(),
     type: type,
     itemId: item.id,
     name: getItemName(item),
-    description: item.description ?? "",
+    laborQuote,
+    description: laborQuote ? quoteDescription(description, laborQuote) : flatDescription,
     quantity: quantity,
     unitPrice: unitPrice,
     total: quantity * unitPrice,
@@ -239,13 +274,16 @@ export function convertCollectionToLineItems(
     Object.entries(collection.laborSelections).forEach(([id, selection]) => {
       if (selection.isSelected) {
         const unitPrice = resolveCollectionImportUnitPrice('labor', selection, inventory.labor?.[id]);
+        const labor = inventory.labor?.[id];
+        const laborQuote = labor && collectionLaborQuote(labor, selection);
         const usesClientProfile = Boolean(selection.selectedClientProfileId || inventory.labor?.[id]?.pricingProfiles?.length);
         lineItems.push({
           id: generateLineItemId(),
           type: 'labor',
           itemId: id,
           name: inventory.labor?.[id]?.name || selection.itemName || 'Unavailable item',
-          description: '',
+          laborQuote,
+          description: laborQuote ? quoteDescription('', laborQuote) : '',
           // Pricing profiles are job packages, so worker quantity is not an
           // estimate sale quantity. Legacy rows retain legacy quantity pricing.
           quantity: usesClientProfile ? 1 : selection.quantity || 1,

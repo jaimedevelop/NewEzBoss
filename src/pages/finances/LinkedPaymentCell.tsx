@@ -19,7 +19,8 @@ export default function LinkedPaymentCell({ summary, field }: { summary: Payment
   return <CellDetails value="Payment Methods" details={<div><p className="mb-2 font-semibold">Payment Methods</p><ul className="space-y-2">{summary.payments.map((payment, index) => <li key={index} className="text-xs"><span className="font-semibold">{payment.method}</span> · {money(payment.amount)} · {dateInput(payment.date) || '—'}</li>)}</ul></div>}>{cell}</CellDetails>;
 }
 
-export function PaymentStatus({ paid, total }: { paid: number; total: number | null }) {
+export function PaymentStatus({ paid, total, refunded }: { paid: number; total: number | null; refunded?: boolean }) {
+  if (refunded) return <span className="block rounded-full bg-amber-100 px-1 py-0.5 text-center font-semibold text-amber-900">Refunded</span>;
   const status = paid <= 0 ? 'unpaid' : total !== null && total > 0 && Math.round(paid * 100) >= Math.round(total * 100) ? 'paid' : 'partial';
   const labels = { unpaid: 'Unpaid', partial: 'Partially paid', paid: 'Paid in full' };
   const colors = { unpaid: 'bg-red-500', partial: 'bg-yellow-400', paid: 'bg-green-500' };

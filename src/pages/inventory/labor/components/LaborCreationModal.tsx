@@ -1,3 +1,4 @@
+import { useInitialDraft, useInventoryDraft } from '../../inventoryDraft';
 import { EzBossLoader } from '../../../../mainComponents/ui/EzBossLoader';
 import BusinessActionButton from '../../../../mainComponents/ui/BusinessActionButton';
 // src/pages/labor/components/LaborCreationModal.tsx
@@ -30,16 +31,26 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
   item, viewOnly = false, onClose, onSave, activeTab, setActiveTab,
 }) => {
   const { currentUser } = useAuthContext();
-  const { state, resetForm, setFormData } = useLaborCreation();
+  const { state, resetForm, initializeForm } = useLaborCreation();
   const { formData } = state;
+  const restored = useInitialDraft('labor', !viewOnly, item?.id);
+  const clearDraft = useInventoryDraft('labor', item, formData, !viewOnly && state.isDirty);
+  const closeEditor = () => {
+    if (!viewOnly && (restored || state.isDirty) && !window.confirm('Discard unsaved changes?')) return;
+    if (!viewOnly) clearDraft();
+    onClose();
+  };
 
+  const [initialized, setInitialized] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (item) {
-      setFormData({
+    if (restored) {
+      initializeForm(restored as unknown as typeof formData);
+    } else if (item) {
+      initializeForm({
         name: item.name || '',
         description: item.description || '',
         tradeId: item.tradeId || '',
@@ -101,7 +112,8 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
     } else {
       resetForm();
     }
-  }, [item]);
+    setInitialized(true);
+  }, [item, restored]);
 
   const tabs = [
     { id: 'general', label: 'General', icon: Info, color: 'purple' },
@@ -207,6 +219,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
           userId: currentUser.uid
         } as LaborItem;
 
+        clearDraft();
         onSave(savedItem);
         resetForm();
         onClose();
@@ -222,6 +235,8 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
   };
 
   const renderTabContent = () => {
+    // The hierarchy picker reads its initial trade when it mounts.
+    if (!initialized) return null;
     const disabled = viewOnly || isSaving;
     switch (activeTab) {
       case 'general': return <GeneralTab disabled={disabled} />;
@@ -259,7 +274,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
         <div className="flex items-center justify-between p-6 border-b border-gray-200 sticky top-0 bg-white z-10">
           <h2 className="text-2xl font-bold text-gray-900">{getModalTitle()}</h2>
           <button
-            onClick={onClose}
+            onClick={closeEditor}
             className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
             disabled={isSaving}
           >
@@ -324,7 +339,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
           <div className="flex justify-end space-x-3 pt-6 border-t border-gray-200">
             <button
               type="button"
-              onClick={onClose}
+              onClick={closeEditor}
               disabled={isSaving}
               className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >

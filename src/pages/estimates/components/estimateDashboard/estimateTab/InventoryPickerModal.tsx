@@ -1,3 +1,6 @@
+import { initialScope, makeQuote, quotePrice, quoteUnit, selectProfile, strategyNames } from '../../../../../services/estimates/laborQuote';
+import type { PricingProfile } from '../../../../../services/inventory/labor/labor.types';
+import { buildClientPricingPreview } from '../../../../inventory/labor/components/clientPricingPreview';
 // src/pages/estimates/components/estimateDashboard/InventoryPickerModal.tsx
 
 import React, { useId, useState, useEffect, useMemo, useRef } from 'react';
@@ -154,6 +157,7 @@ export const InventoryPickerModal: React.FC<InventoryPickerModalProps> = ({
     trade: '', section: '', category: '', subcategory: '', type: '', size: ''
   });
 
+  const [profiles, setProfiles] = useState<Record<string, string>>({});
   const [quantities, setQuantities] = useState<Record<string, string>>({});
 
   const [filterOptions, setFilterOptions] = useState<FilterOptions>({
@@ -380,6 +384,7 @@ export const InventoryPickerModal: React.FC<InventoryPickerModalProps> = ({
       setAddedItems([]);
       setRecentlyAddedIds(new Set());
       setQuantities({});
+      setProfiles({});
       setFilters({ trade: '', section: '', category: '', subcategory: '', type: '', size: '' });
       setFilterOptions({ trades: [], sections: [], categories: [], subcategories: [], types: [], sizes: [] });
     }
@@ -403,13 +408,13 @@ export const InventoryPickerModal: React.FC<InventoryPickerModalProps> = ({
     });
   };
 
-  const handleAddItem = (item: any) => {
+  const handleAddItem = (item: any, quantity: number, profile?: PricingProfile) => {
     if (!selectedType) return;
-    const quantity = parseFloat(quantities[item.id] || '1') || 1;
+
 
     setAddedItems(prev => {
       const existingIndex = prev.findIndex(ai => ai.itemId === item.id && ai.type === selectedType);
-      if (existingIndex > -1) {
+      if (!profile && existingIndex > -1) {
         const next = [...prev];
         const updated = { ...next[existingIndex] };
         updated.quantity += quantity;
@@ -417,7 +422,7 @@ export const InventoryPickerModal: React.FC<InventoryPickerModalProps> = ({
         next[existingIndex] = updated;
         return next;
       }
-      return [...prev, convertInventoryItemToLineItem(item, selectedType, quantity)];
+      return [...prev, convertInventoryItemToLineItem(item, selectedType, quantity, 'max', profile?.id)];
     });
 
     setRecentlyAddedIds(prev => new Set([...prev, item.id]));
@@ -604,12 +609,19 @@ export const InventoryPickerModal: React.FC<InventoryPickerModalProps> = ({
                 ) : (
                   <div className="space-y-2 max-h-96 overflow-y-auto">
                     {filteredItems.map(item => {
+                      const profile = selectedType === 'labor' ? selectProfile(item, profiles[item.id]) : undefined;
+                      const key = [selectedType, item.id, profile?.id].join(':');
+                      const value = quantities[key] ?? String(profile ? initialScope(item, profile) : 1);
+                      const quantity = Number(value);
+                      const quote = profile && makeQuote(item, profile, quantity);
+                      const price = quote && quotePrice(quote);
+                      const invalid = !Number.isFinite(quantity) || quantity <= 0 || (profile && price == null);
                       const isRecentlyAdded = recentlyAddedIds.has(item.id);
                       const addedItem = addedItems.find(ai => ai.itemId === item.id && ai.type === selectedType);
                       const itemCount = addedItem ? addedItem.quantity : 0;
 
                       return (
-                        <div key={item.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50">
+                        <div key={item.id} className="flex flex-wrap items-center justify-between gap-y-2 p-4 border rounded-lg hover:bg-gray-50">
                           <InventoryThumbnail key={`${item.id}:${item.imageUrl || ''}`} imageUrl={item.imageUrl} name={item.name || 'Inventory item'} type={selectedType} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
@@ -621,20 +633,40 @@ export const InventoryPickerModal: React.FC<InventoryPickerModalProps> = ({
                               )}
                             </div>
                             {item.description && <div className="text-sm text-gray-500">{item.description}</div>}
+                            {profile && quote && (
+                              <div className="mt-2 space-y-1 text-sm">
+                                {item.pricingProfiles.length > 1 ? (
+                                  <select aria-label={'Client pricing for ' + item.name} value={profile.id}
+                                    className="max-w-full rounded border bg-white p-1"
+                                    onChange={e => setProfiles({ ...profiles, [item.id]: e.target.value })}>
+                                    {item.pricingProfiles.map((p: PricingProfile) => (
+                                      <option key={p.id} value={p.id}>{p.name} · {strategyNames[p.strategy]}{p.isDefault ? ' (default)' : ''}</option>
+                                    ))}
+                                  </select>
+                                ) : <strong>{profile.name} · {strategyNames[profile.strategy]}</strong>}
+                                <div>{buildClientPricingPreview(profile, quote.fixedCharges)}</div>
+                                <div aria-live="polite" className="font-medium">
+                                  {price == null ? 'Check quantity and pricing settings' : 'Total $' + (price * (profile.strategy === 'flat' ? quantity : 1)).toFixed(2)}
+                                </div>
+                              </div>
+                            )}
                             {item.sku && <div className="text-xs text-gray-400 mt-1">SKU: {item.sku}</div>}
                           </div>
-                          <div className="flex items-center gap-2 ml-4">
+                          <div className="ml-auto flex items-end gap-2 pl-2 max-sm:w-full max-sm:justify-end">
+                            <label className="flex flex-col text-xs gap-1">
+                              Qty {profile && quoteUnit(profile)}
                             <input
                               type="number"
-                              value={quantities[item.id] ?? "1"}
-                              onChange={(e) => setQuantities(prev => ({ ...prev, [item.id]: e.target.value }))}
+                              min="0" step="any" value={value}
+                              onChange={(e) => setQuantities(prev => ({ ...prev, [key]: e.target.value }))}
                               disabled={isRecentlyAdded}
                               className={`w-20 px-2 py-2 border rounded-lg text-center outline-none disabled:bg-gray-50 disabled:text-gray-400 focus:outline-none focus:ring-2 focus:ring-offset-0 ${theme!.focus}`}
                               onClick={(e) => e.stopPropagation()}
                             />
-                            <button
-                              onClick={() => handleAddItem(item)}
-                              disabled={isRecentlyAdded}
+                            </label>
+                            <button type="button"
+                              onClick={() => handleAddItem(item, quantity, profile)}
+                              disabled={isRecentlyAdded || invalid}
                               className={`px-4 py-2 rounded-lg flex items-center gap-2 transition-colors min-w-[90px] justify-center ${isRecentlyAdded
                                 ? 'bg-white text-black border border-gray-300 cursor-not-allowed'
                                 : theme!.button

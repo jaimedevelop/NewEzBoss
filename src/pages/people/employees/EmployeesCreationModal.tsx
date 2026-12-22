@@ -11,11 +11,15 @@ import {
   type Employee,
 } from '../../../services/employees';
 import { InputField } from '../../../mainComponents/forms/InputField';
-import { positionRequest, PositionApiError, type Catalog, type Policy } from '../../../services/companyPositions/companyPositions';
+import { assignEmployeePosition, positionRequest, PositionApiError, type AssignmentOptions, type EmployeePosition, type Position } from '../../../services/companyPositions/companyPositions';
+import { Dropdown } from '../../../mainComponents/forms/Dropdown';
 import { FormField } from '../../../mainComponents/forms/FormField';
 
 interface EmployeesCreationModalProps {
   employee: Employee | null;
+  preloadedPositions?: { request: Promise<AssignmentOptions>; data?: AssignmentOptions };
+  onPositionSaved: (employee: EmployeePosition) => void;
+  onPositionConflict: () => void;
   onClose: () => void;
   onSave: (employeeId: string) => void;
 }
@@ -28,97 +32,80 @@ const US_STATES = [
   'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'
 ];
 
+function formValues(employee: Employee | null) {
+  return {
+    name: employee?.name || '',
+    email: employee?.email || '',
+    phoneMobile: employee?.phoneMobile || '',
+    phoneOther: employee?.phoneOther || '',
+    employeeRole: employee?.employeeRole || '',
+    hireDate: employee?.hireDate || '',
+    hourlyRate: employee?.hourlyRate?.toString() || '',
+    isActive: employee?.isActive ?? true,
+    notes: employee?.notes || '',
+    emergencyContactName: employee?.emergencyContactName || '',
+    emergencyContactPhone: employee?.emergencyContactPhone || '',
+    address: employee?.address || '',
+    address2: employee?.address2 || '',
+    city: employee?.city || '',
+    state: employee?.state || '',
+    zipCode: employee?.zipCode || '',
+  };
+}
+
 const EmployeesCreationModal: React.FC<EmployeesCreationModalProps> = ({
   employee,
+  preloadedPositions: preloaded,
+  onPositionSaved,
+  onPositionConflict,
   onClose,
   onSave,
 }) => {
   const { isAuthenticated, membershipId } = useAuthContext();
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [policy, setPolicy] = useState<Policy | null>(null);
-  const [positionId, setPositionId] = useState('');
-  const [positionLoading, setPositionLoading] = useState(false);
+  const [preloadedPositions] = useState(preloaded);
+  const initial = preloadedPositions?.data;
+  const initialAssignment = initial?.employees.find(row => String(row.id) === employee?.id);
+  const [positionOptions, setPositionOptions] = useState(() =>
+    initial?.positions.map(position => ({ value: position.id, label: position.name })) ?? []);
+  const [assignment, setAssignment] = useState(initialAssignment ?? null);
+  const [positionId, setPositionId] = useState(initialAssignment?.positionId ?? '');
+  const [positionLoading, setPositionLoading] = useState(Boolean(employee?.id && !initial?.notice && !initialAssignment));
   const [positionError, setPositionError] = useState('');
-  const [positionNotice, setPositionNotice] = useState('');
+  const [positionNotice, setPositionNotice] = useState(initial?.notice ??
+    (initialAssignment && !initialAssignment.canAssign ? 'You cannot change your own position.' : ''));
 
   useEffect(() => {
+    if (!employee?.id || initial?.notice || initialAssignment) return;
+    const id = employee.id;
     let cancelled = false;
-    setCatalog(null); setPolicy(null); setPositionId('');
-    setPositionError(''); setPositionNotice('');
-    if (!employee?.id || !membershipId) return;
-    setPositionLoading(true);
-    void (async () => {
+    const load = async () => {
       try {
-        const data = await positionRequest<Catalog>('/positions', membershipId);
+        const preloaded = await preloadedPositions?.request.catch(() => undefined);
+        const current = preloaded?.employees.find(row => String(row.id) === id);
+        const data = preloaded && (preloaded.notice || current)
+          ? { assignment: current, positions: preloaded.positions, notice: preloaded.notice }
+          : await positionRequest<{ assignment: EmployeePosition | null; positions: Pick<Position, 'id' | 'name'>[]; notice?: string }>(
+              `/position-employees/${id}/assignment-options`, membershipId ?? '');
         if (cancelled) return;
-        setCatalog(data);
-        if (!data.canManageEmployees) {
-          setPositionNotice('Employee management permission is required to change positions.');
-          return;
-        }
-        if (data.context.employeeId === Number(employee.id)) {
-          setPositionNotice('You cannot change your own position.');
-          return;
-        }
-        try {
-          const current = await positionRequest<Policy>(`/position-employees/${employee.id}`, membershipId);
-          if (!cancelled) { setPolicy(current); setPositionId(current.membership.positionId); }
-        } catch (err) {
-          if (err instanceof PositionApiError && err.status === 404) {
-            if (!cancelled) setPositionNotice('Invite this employee to choose their position and enable company access.');
-          } else { throw err; }
-        }
+        setAssignment(data.assignment ?? null);
+        setPositionId(data.assignment?.positionId ?? '');
+        setPositionOptions(data.positions.map(position => ({ value: position.id, label: position.name })));
+        setPositionNotice(data.notice ?? (data.assignment && !data.assignment.canAssign ? 'You cannot change your own position.' : ''));
       } catch (err) {
         if (!cancelled) setPositionError(err instanceof Error ? err.message : 'Unable to load positions.');
       } finally { if (!cancelled) setPositionLoading(false); }
-    })();
+    };
+    void load();
     return () => { cancelled = true; };
-  }, [employee?.id, membershipId]);
+  }, [employee?.id, membershipId, preloadedPositions]);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  // Form state
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phoneMobile: '',
-    phoneOther: '',
-    employeeRole: '',
-    hireDate: '',
-    hourlyRate: '',
-    isActive: true,
-    notes: '',
-    emergencyContactName: '',
-    emergencyContactPhone: '',
-    address: '',
-    address2: '',
-    city: '',
-    state: '',
-    zipCode: '',
-  });
+  const [formData, setFormData] = useState(() => formValues(employee));
 
-  // Load existing employee data for editing or duplicating
   useEffect(() => {
-    if (employee) {
-      setFormData({
-        name: employee.name || '',
-        email: employee.email || '',
-        phoneMobile: employee.phoneMobile || '',
-        phoneOther: employee.phoneOther || '',
-        employeeRole: employee.employeeRole || '',
-        hireDate: employee.hireDate || '',
-        hourlyRate: employee.hourlyRate?.toString() || '',
-        isActive: employee.isActive ?? true,
-        notes: employee.notes || '',
-        emergencyContactName: employee.emergencyContactName || '',
-        emergencyContactPhone: employee.emergencyContactPhone || '',
-        address: employee.address || '',
-        address2: employee.address2 || '',
-        city: employee.city || '',
-        state: employee.state || '',
-        zipCode: employee.zipCode || '',
-      });
-    }
+    setFormData(formValues(employee));
   }, [employee]);
 
   const handleChange = (field: string, value: string | boolean | number) => {
@@ -142,22 +129,31 @@ const EmployeesCreationModal: React.FC<EmployeesCreationModalProps> = ({
       hourlyRate: formData.hourlyRate ? Number(formData.hourlyRate) : null,
     };
 
-    // Validate
-    const validation = validateEmployeeData(dataToValidate);
-    if (!validation.isValid) {
-      setError(validation.errors.join(', '));
-      return;
+    const original = formValues(employee);
+    const saveDetails = !employee?.id || (Object.keys(formData) as (keyof typeof formData)[])
+      .some(key => formData[key] !== original[key]);
+    if (saveDetails) {
+      const validation = validateEmployeeData(dataToValidate);
+      if (!validation.isValid) {
+        setError(validation.errors.join(', '));
+        return;
+      }
     }
 
     setIsSubmitting(true);
     setError('');
 
+    let positionSaved = false;
     try {
-      if (employee?.id && policy && membershipId && positionId !== policy.membership.positionId) {
-        const updated = await positionRequest<Policy>(`/position-employees/${employee.id}`, membershipId, 'PUT', {
-          positionId, overrides: policy.overrides, updatedAt: policy.membership.updatedAt,
-        });
-        setPolicy(updated);
+      if (assignment?.canAssign && positionId && positionId !== assignment.positionId) {
+        const updated = await assignEmployeePosition(assignment, positionId, membershipId ?? '');
+        setAssignment(updated);
+        onPositionSaved(updated);
+        positionSaved = true;
+      }
+      if (employee?.id && !saveDetails) {
+        onSave(employee.id);
+        return;
       }
       const result = employee?.id
         ? await updateEmployee(employee.id, dataToValidate)
@@ -166,10 +162,11 @@ const EmployeesCreationModal: React.FC<EmployeesCreationModalProps> = ({
       if (result.success) {
         onSave(employee?.id || (result.data as string));
       } else {
-        setError(result.error || 'Failed to save employee');
+        setError(`${positionSaved ? 'Position saved. ' : ''}${result.error || 'Failed to save employee details.'}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An unexpected error occurred');
+      if (err instanceof PositionApiError && err.status === 409) onPositionConflict();
+      setError(`${positionSaved ? 'Position saved. ' : ''}${err instanceof Error ? err.message : 'An unexpected error occurred'}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -244,19 +241,17 @@ const EmployeesCreationModal: React.FC<EmployeesCreationModalProps> = ({
               </FormField>
 
               {employee?.id ? <FormField label="Position">
-                <select
-                  id="positionId"
+                <Dropdown
                   aria-label="Position"
                   value={positionId}
-                  disabled={isSubmitting || positionLoading || !policy}
-                  onChange={e => { setPositionId(e.target.value); setError(''); }}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 disabled:bg-gray-100 disabled:text-gray-500"
-                >
-                  <option value="" disabled>{positionLoading ? 'Loading positions…' : 'No position available'}</option>
-                  {catalog?.positions.map(position => <option key={position.id} value={position.id}>{position.name}</option>)}
-                </select>
-                <p className="mt-1 text-sm text-gray-500">{positionNotice || (policy ? 'Controls company access. Individual access overrides are preserved.' : '')}</p>
-                {positionError && <p role="alert" className="mt-1 text-sm text-red-600">{positionError} Close and reopen this modal to retry.</p>}
+                  options={positionOptions}
+                  placeholder={positionLoading ? 'Loading positions…' : assignment && !positionId ? 'Unassigned' : 'Position unavailable'}
+                  disabled={isSubmitting || positionLoading || !assignment?.canAssign || !positionOptions.length}
+                  clearable={false}
+                  onChange={value => { setPositionId(value); setError(''); }}
+                />
+                <p className="mt-1 text-sm text-gray-500">{positionNotice || (assignment?.hasAccount ? 'Controls company access. Individual access overrides are preserved.' : assignment ? 'Company access is set when the employee accepts an invitation.' : '')}</p>
+                {positionError && <p role="alert" className="mt-1 text-sm text-red-600">{positionError}</p>}
               </FormField> : <FormField label="Occupation (does not grant access)">
                 <InputField
                   id="employeeRole"

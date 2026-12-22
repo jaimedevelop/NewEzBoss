@@ -1,3 +1,5 @@
+import { confirmSignOut } from './services/confirmSignOut';
+import Attendance from './pages/employee/Attendance';
 import { useIdentityAuth } from './contexts/IdentityAuth';
 import { betterAuthEnabled } from './services/authMode';
 import IdentityPage, { GoogleSignInComplete } from './pages/auth/IdentityPage';
@@ -92,7 +94,9 @@ const PageGuard: React.FC<{ pageKey: string | string[]; children: React.ReactNod
   if (accountKind === 'employee' && route === '/estimates/new' && !canPerform('write:estimates')) return <Navigate to="/estimates" replace />;
   if (accountKind === 'employee' && route === '/collections/ai') return <div role="status" className="card mx-auto max-w-lg p-6 text-sm leading-6 text-slate-600">AI collection creation is unavailable for employee accounts.</div>;
   if (accountKind === 'employee' && /^\/collections\/(new|create)$/.test(route) && !canPerform('write:collections')) return <Navigate to="/collections" replace />;
-  if (['/claims','/leads'].includes(route) && !canPerform('read:estimates')) return <Navigate to={landingPage} replace />;
+  if (pageKey === 'estimate-requests' && !canPerform('read:estimate-requests')) return <Navigate to={landingPage} replace />;
+  if ((['/claims', '/leads'].includes(route) && !canPerform('read:estimates')) ||
+    (route === '/attendance' && !(accountKind === 'employee' && canPerform('own:attendance')) && !canPerform('read:employees'))) return <Navigate to={landingPage} replace />;
   if (!canAccessPage(pageKey)) return <Navigate to={landingPage} replace />;
   if (accountKind === 'employee' && !employeeOperationsEnabled && !(Array.isArray(pageKey) ? pageKey : [pageKey]).some(key => employeeEnabledPages.includes(key) && canAccessPage(key))) return <div role="status" className="rounded bg-white p-6"><h1 className="text-xl font-semibold">Company page unavailable</h1><p>This page is currently unavailable for employee accounts. Contact your company owner for access to a supported workspace.</p></div>;
   return <>{children}</>;
@@ -130,9 +134,9 @@ const AppRoutes: React.FC = () => {
   const identityPages:Record<string,'login'|'signup'|'verify-email'|'forgot-password'|'reset-password'|'mfa'|'consent'>={
     '/login':'login','/signup':'signup','/verify-email':'verify-email','/forgot-password':'forgot-password','/reset-password':'reset-password','/mfa':'mfa','/auth/consent':'consent',
   };
-  if(betterAuthEnabled && identityPages[location.pathname])return <IdentityPage mode={identityPages[location.pathname]} />;
+  if(betterAuthEnabled && identityPages[location.pathname])return <IdentityPage key={location.pathname} mode={identityPages[location.pathname]} />;
   // Actor-scoped account requests remain reachable when company discovery fails.
-  if (location.pathname === '/account-requests' && isAuthenticated && !auth0Error) return <main className="mx-auto max-w-2xl space-y-4 p-4"><AccountLifecycleSection key={currentUser?.uid ?? "pending-identity"} /><button className="min-h-11 underline" onClick={() => void signOut()}>Sign out</button></main>;
+  if (location.pathname === '/account-requests' && isAuthenticated && !auth0Error) return <main className="mx-auto max-w-2xl space-y-4 p-4"><AccountLifecycleSection key={currentUser?.uid ?? "pending-identity"} /><button className="min-h-11 underline" onClick={() => { if (confirmSignOut(true)) void signOut(); }}>Sign out</button></main>;
   if (window.location.pathname === '/employee-account' && !auth0Error) return <EmployeeAccountOnboarding />;
   if (isLoading) return <LoadingScreen startup={!isAuthenticated} />;
 
@@ -169,7 +173,7 @@ const AppRoutes: React.FC = () => {
           </p>
           <button className="mt-4 rounded bg-orange-600 px-4 py-2 text-white" onClick={() => void retryInitialization()}>{needsSignIn ? 'Continue sign in' : 'Try again'}</button>
           <Link className="block min-h-11 py-3 underline" to="/account-requests">Account requests and terms</Link>
-          <button className="ml-4 text-gray-700 underline" onClick={() => void signOut()}>Sign out</button>
+          <button className="ml-4 text-gray-700 underline" onClick={() => { if (confirmSignOut(true)) void signOut(); }}>Sign out</button>
         </div>
       </div>
     );
@@ -214,13 +218,15 @@ const AppRoutes: React.FC = () => {
                 <Routes>
                   <Route path="/" element={<Navigate to={landingPage} replace />} />
                   <Route path="/no-access" element={landingPage !== '/no-access' ? <Navigate to={landingPage} replace /> : <div role="status" className="card mx-auto mt-8 max-w-lg space-y-3 p-8"><h1 className="text-xl font-semibold text-slate-900">No company pages available</h1><p className="text-sm leading-6 text-slate-600">Contact your company owner to request access.</p></div>} />
+                  <Route path="/attendance" element={<PageGuard pageKey="attendance"><Attendance /></PageGuard>} />
                   <Route path="/my-profile" element={accountKind === 'employee' ? <EmployeeAccountOnboarding /> : <Navigate to={landingPage} replace />} />
                   <Route path="/reports" element={isSuperuser ? <Reports /> : <Navigate to={landingPage} replace />} />
                   <Route path="/dashboard" element={<PageGuard pageKey="dashboard"><Dashboard /></PageGuard>} />
                   <Route path="/browser" element={<Browser />} />
                   <Route path="/browser/company/:slug" element={<CompanyDetails />} />
-                  <Route path="/estimate-requests/*" element={<PageGuard pageKey="estimates"><CompanyEstimateRequests /></PageGuard>} />
-                  <Route path="/claims" element={<PageGuard pageKey="estimates"><Claims /></PageGuard>} />
+                  <Route path="/estimate-requests/*" element={<PageGuard pageKey="estimate-requests"><CompanyEstimateRequests /></PageGuard>} />
+                  <Route path="/claims" element={<PageGuard pageKey="claims"><Claims /></PageGuard>} />
+                  <Route path="/leads" element={<PageGuard pageKey="estimates"><Leads /></PageGuard>} />
                   <Route path="/projects/*" element={<PageGuard pageKey="projects"><Projects /></PageGuard>} />
                   <Route path="/collections" element={<PageGuard pageKey="collections"><Collections /></PageGuard>} />
                   <Route path="/collections/new" element={<PageGuard pageKey="collections"><CollectionCreationForm /></PageGuard>} />
@@ -230,7 +236,6 @@ const AppRoutes: React.FC = () => {
                   <Route path="/collections/:id" element={<PageGuard pageKey="collections"><CollectionView /></PageGuard>} />
                   <Route path="/inventory" element={<PageGuard pageKey="inventory"><InventoryHub /></PageGuard>} />
                   <Route path="/inventory/products" element={<PageGuard pageKey="inventory-products"><Products /></PageGuard>} />
-                  <Route path="/leads" element={<PageGuard pageKey="estimates"><Leads /></PageGuard>} />
                   <Route path="/estimates/*" element={<PageGuard pageKey="estimates"><EstimatesDeviceRoute mobile={accountKind === 'employee' ? <Estimates /> : <MobileEstimates />} desktop={<Estimates />} /></PageGuard>} />
                   <Route path="/purchasing" element={<PageGuard pageKey="purchasing"><Purchasing /></PageGuard>} />
                   <Route path="/work-orders/*" element={<PageGuard pageKey="work-orders"><WorkOrders /></PageGuard>} />
@@ -238,7 +243,7 @@ const AppRoutes: React.FC = () => {
                   <Route path="/products" element={<PageGuard pageKey="inventory-products"><Products /></PageGuard>} />
                   <Route path="/products/:id/detail" element={<PageGuard pageKey="inventory-products"><ProductDetailPage /></PageGuard>} />
                   <Route path="/people" element={<PageGuard pageKey={['employees', 'clients']}><People /></PageGuard>} />
-                  <Route path="/point-of-sale" element={<PageGuard pageKey="estimates"><PointOfSale /></PageGuard>} />
+                  <Route path="/point-of-sale" element={<PageGuard pageKey="point-of-sale"><PointOfSale /></PageGuard>} />
                   <Route path="/access-control" element={<PageGuard pageKey="access-control"><AccessControl /></PageGuard>} />
                   <Route path="/database-management" element={<PageGuard pageKey="database-management"><DatabaseManagement /></PageGuard>} />
                   <Route path="/finances" element={<PageGuard pageKey="finances"><Finances /></PageGuard>} />

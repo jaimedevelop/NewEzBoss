@@ -313,6 +313,7 @@
   }
 
   body:has(.pos-receipt) :not(:has(.pos-receipt), .pos-receipt, .pos-receipt *),
+  .pos-receipt[data-print-blocked],
   .pos-receipt .no-print {
     display: none !important;
   }

@@ -84,7 +84,7 @@ export interface WorkerWorkday {
     plannedBreakMinutes?: number; plannedLunchMinutes?: number;
     actualBreakMinutes?: number; actualLunchMinutes?: number; grossElapsedMinutes?: number; netWorkedMinutes?: number;
 }
-export interface WorkerDeliveryResult { assignmentId: string; deliveryStatus: 'accepted' | 'failed' | 'missing-email'; error?: string; action?: string; }
+export interface WorkerDeliveryResult { assignmentId: string; deliveryStatus: 'assigned' | 'accepted' | 'failed' | 'missing-email'; error?: string; action?: string; }
 
 /** An employee (or pending email invite) assigned to this work order. */
 export interface WorkOrderWorker {

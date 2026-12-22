@@ -31,6 +31,7 @@ export async function addLineItem(
         quantity: lineItem.quantity,
         unitPrice: lineItem.unitPrice,
         total: lineItem.total,
+        laborQuote: lineItem.laborQuote,
         notes: lineItem.notes ?? null,
         type: lineItem.type ?? null,
         itemId: lineItem.itemId ?? null,

@@ -274,10 +274,15 @@ const AuthSessionProvider: React.FC<AuthProviderProps> = ({ children }) => {
       (item !== 'purchasing' || effective?.capabilities['read:inventory']?.allowed === true && ['inventory-products','inventory-tools','inventory-equipment'].every(page => effective?.pages[page]?.allowed === true)) : isSuperuser || pageKeys === '*' || !!pageKeys?.includes(item.startsWith("inventory-") ? "inventory" : item));
   const canPerform = (key: string) => ready && (accountKind === 'employee'
     ? effective?.capabilities[key]?.allowed === true
-    : canAccessPage(key.endsWith(':estimate-requests') ? 'estimates' : key.split(':')[1]));
+    : canAccessPage(key.split(':')[1]));
   const landingPage = (accountKind === 'employee' && canPerform('assigned:work-orders') ? '/work-orders' :
-    ['dashboard','estimates','projects','inventory','collections','work-orders','finances','purchasing','employees','clients','settings','access-control','database-management']
-      .find(key => canAccessPage(key))?.replace(/^(employees|clients)$/, 'people')) || '/no-access';
+    ['dashboard','estimates','projects','inventory','collections','work-orders','finances','purchasing','employees','clients','settings','access-control','database-management',
+      'claims','point-of-sale','estimate-requests','attendance']
+      .find(key => canAccessPage(key) &&
+        (accountKind !== 'employee' || !['claims', 'point-of-sale', 'estimate-requests', 'attendance'].includes(key) || effective?.employeeEnabledPages?.includes(key)) &&
+        (key !== 'claims' || canPerform('read:estimates')) &&
+        (key !== 'estimate-requests' || canPerform('read:estimate-requests')) &&
+        (key !== 'attendance' || (accountKind === 'employee' && canPerform('own:attendance')) || canPerform('read:employees')))?.replace(/^(employees|clients)$/, 'people')) || '/no-access';
   const contextValue: AuthContextType = {
     memberships, membershipId, employeeEnabledPages: effective?.employeeEnabledPages ?? [], employeeOperationsEnabled: effective?.employeeOperationsEnabled === true,
     landingPage: landingPage.startsWith('/') ? landingPage : `/${landingPage}`,

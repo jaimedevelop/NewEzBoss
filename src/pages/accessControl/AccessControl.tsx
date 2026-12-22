@@ -19,7 +19,7 @@ type AccessControlData = Awaited<ReturnType<typeof getAccessControlData>>;
 type PageState =
   | { status: 'loading' }
   | { status: 'ready'; data: AccessControlData }
-  | { status: 'locked'; verify?: () => Promise<string> }
+  | { status: 'locked'; message: string; verify?: () => Promise<string> }
   | { status: 'error' };
 
 async function loadPage(token: Promise<string | undefined>): Promise<PageState> {
@@ -29,7 +29,7 @@ async function loadPage(token: Promise<string | undefined>): Promise<PageState> 
     return { status: 'ready', data: await getAccessControlData(accessToken) };
   } catch (error) {
     return error instanceof AdminVerificationRequired
-      ? { status: 'locked', verify: error.retry }
+      ? { status: 'locked', message: error.message, verify: error.retry }
       : { status: 'error' };
   }
 }
@@ -79,7 +79,7 @@ const AccessControl: React.FC = () => {
         <section className="rounded-lg border border-gray-200 bg-white p-6 text-center">
           <p role="status" className="mb-4 text-gray-900">
             {state.status === 'locked'
-              ? 'Page not accessible without additional administrator verification'
+              ? state.message
               : 'Access Control could not be loaded.'}
           </p>
           <button

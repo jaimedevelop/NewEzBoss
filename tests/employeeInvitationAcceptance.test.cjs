@@ -16,8 +16,8 @@ test('successful acceptance survives remount, rejects other users and new invita
   let refreshes=0,fail=false;
   const context={accountKind:null,completeOnboarding:async()=>{refreshes++;state.length=0}};
   const result=await build({entryPoints:[path.resolve('src/pages/employee/EmployeeAccountOnboarding.tsx')],bundle:true,write:false,platform:'node',format:'cjs',jsx:'automatic',define:{'import.meta.env.VITE_API_URL':'"https://api.test"'},plugins:[{name:'mocks',setup(b){
-    b.onResolve({filter:/^react$|^react\/jsx-runtime$|^@auth0\/auth0-react$|contexts\/AuthContext$/},a=>({path:a.path,namespace:'mock'}));
-    b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path==='react'?'export const useRef=hooks.useRef;export const useState=hooks.useState;export const useEffect=hooks.useEffect;':a.path==='react/jsx-runtime'?'export const jsx=(type,props)=>({type,props});export const jsxs=jsx;export const Fragment="fragment";':a.path.includes('auth0')?'export const useAuth0=()=>auth;':'export const useAuthContext=()=>context;'}));
+    b.onResolve({filter:/^react$|^react\/jsx-runtime$|contexts\/IdentityAuth$|services\/authClient$|services\/authMode$|contexts\/AuthContext$/},a=>({path:a.path,namespace:'mock'}));
+    b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path==='react'?'export const useRef=hooks.useRef;export const useState=hooks.useState;export const useEffect=hooks.useEffect;':a.path==='react/jsx-runtime'?'export const jsx=(type,props)=>({type,props});export const jsxs=jsx;export const Fragment="fragment";':a.path.endsWith('authMode')?'export const betterAuthEnabled=true':a.path.endsWith('authClient')?'export const authRequest=async()=>({})':a.path.endsWith('IdentityAuth')?'export const useIdentityAuth=()=>auth;':'export const useAuthContext=()=>context;'}));
   }}]});
   const module={exports:{}};
   const window={location:{origin:'https://app.test',pathname:'/employee-account',hash:''},history:{replaceState:()=>{window.location.hash=''}}};
@@ -69,8 +69,8 @@ test('invitation capture survives account initialization and temporary errors ca
   let refreshes=0,fail=false;
   const context={accountKind:null,completeOnboarding:async()=>{refreshes++;state.length=0}};
   const result=await build({entryPoints:[path.resolve('src/pages/employee/EmployeeAccountOnboarding.tsx')],bundle:true,write:false,platform:'node',format:'cjs',jsx:'automatic',define:{'import.meta.env.VITE_API_URL':'"https://api.test"'},plugins:[{name:'mocks',setup(b){
-    b.onResolve({filter:/^react$|^react\/jsx-runtime$|^@auth0\/auth0-react$|contexts\/AuthContext$/},a=>({path:a.path,namespace:'mock'}));
-    b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path==='react'?'export const useRef=hooks.useRef;export const useState=hooks.useState;export const useEffect=hooks.useEffect;':a.path==='react/jsx-runtime'?'export const jsx=(type,props)=>({type,props});export const jsxs=jsx;export const Fragment="fragment";':a.path.includes('auth0')?'export const useAuth0=()=>auth;':'export const useAuthContext=()=>context;'}));
+    b.onResolve({filter:/^react$|^react\/jsx-runtime$|contexts\/IdentityAuth$|services\/authClient$|services\/authMode$|contexts\/AuthContext$/},a=>({path:a.path,namespace:'mock'}));
+    b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path==='react'?'export const useRef=hooks.useRef;export const useState=hooks.useState;export const useEffect=hooks.useEffect;':a.path==='react/jsx-runtime'?'export const jsx=(type,props)=>({type,props});export const jsxs=jsx;export const Fragment="fragment";':a.path.endsWith('authMode')?'export const betterAuthEnabled=true':a.path.endsWith('authClient')?'export const authRequest=async()=>({})':a.path.endsWith('IdentityAuth')?'export const useIdentityAuth=()=>auth;':'export const useAuthContext=()=>context;'}));
   }}]});
   const module={exports:{}};
   const window={location:{pathname:'/employee-account',hash:'#token=fresh-invitation'},history:{replaceState:()=>{window.location.hash=''}}};

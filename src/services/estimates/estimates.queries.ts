@@ -35,9 +35,9 @@ export const getNextEstimateNumber = async (): Promise<string> => {
  * @param estimateId - The estimate ID
  * @returns The estimate data or null if not found
  */
-export const getEstimate = async (estimateId: string): Promise<EstimateWithId | null> => {
+export const getEstimate = async (estimateId: string, options?: RequestInit): Promise<EstimateWithId | null> => {
   try {
-    const row = await estimatesApiRequest<ApiEstimateRow>(`/estimates/${estimateId}`);
+    const row = await estimatesApiRequest<ApiEstimateRow>(`/estimates/${estimateId}`, options);
     return apiDetailRowToEstimate(row);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {

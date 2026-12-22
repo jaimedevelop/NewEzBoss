@@ -1,3 +1,4 @@
+import { useInitialDraft, useInventoryDraft } from '../../../inventoryDraft';
 import React, { useMemo, useCallback } from 'react';
 import { X, Package, Tag, Warehouse, DollarSign, Clock, Image } from 'lucide-react';
 import ModalPortal from '../../../../../mainComponents/ui/ModalPortal';
@@ -86,6 +87,8 @@ function ProductModalContent({
   
   const { formData, activeTab, isSubmitting, isDirty } = state;
   const isViewMode = mode === 'view';
+  const recovered = useInitialDraft('product', !isViewMode, product?.id);
+  const clearDraft = useInventoryDraft('product', product, formData, !isViewMode && isDirty, title);
 
   // Determine the modal title based on mode
   const modalTitle = title || (
@@ -218,6 +221,7 @@ const handleSubmit = async (e: React.FormEvent) => {
     }
 
     if (result.success) {
+      clearDraft();
       onSave();
       resetForm();
       onClose();
@@ -248,12 +252,13 @@ const handleSubmit = async (e: React.FormEvent) => {
     }
     
     // In edit/create mode, check for unsaved changes
-    if (isDirty) {
+    if (isDirty || recovered) {
       const confirmClose = window.confirm(
         'You have unsaved changes. Are you sure you want to close?'
       );
       if (!confirmClose) return;
     }
+    clearDraft();
     resetForm();
     onClose();
   };
@@ -380,7 +385,7 @@ const handleSubmit = async (e: React.FormEvent) => {
 
 // Main component with provider wrapper
 const ProductModal: React.FC<ProductModalProps> = ({ isOpen, onClose, onSave, product, title, mode = 'create' }) => {
-  if (!isOpen) return null;
+  const restored = useInitialDraft('product', isOpen && mode !== 'view', product?.id);
 
   // Prepare initial product data BEFORE rendering the provider
   const initialProductData = useMemo(() => {
@@ -420,8 +425,10 @@ const ProductModal: React.FC<ProductModalProps> = ({ isOpen, onClose, onSave, pr
     return undefined;
   }, [product]);
 
+  if (!isOpen) return null;
+
   return (
-    <ProductCreationProvider initialProduct={initialProductData}>
+    <ProductCreationProvider initialProduct={restored ?? initialProductData}>
       <ProductModalContent 
         onClose={onClose}
         onSave={onSave}

@@ -13,6 +13,7 @@ import ClientsCreationModal from './clients/components/ClientsCreationModal';
 import ClientsImportModal from './clients/components/ClientsImportModal';
 import type { AccountInvitation, InvitationAction } from '../../services/employees/accountInvitations';
 import EmployeeInvitations from './employees/EmployeeInvitations';
+import { getAssignmentOptions, type AssignmentOptions, type EmployeePosition } from '../../services/companyPositions/companyPositions';
 import CompanyPositions from './employees/CompanyPositions';
 import EmployeesList from './employees/EmployeesList';
 import EmployeesFilter from './employees/EmployeesFilter';
@@ -23,7 +24,7 @@ import VariableHeader from '../../mainComponents/ui/VariableHeader';
 type PeopleTab = 'clients' | 'employees' | 'other';
 
 const People: React.FC = () => {
-  const { currentUser, canAccessPage, canPerform } = useAuthContext();
+  const { currentUser, membershipId, canAccessPage, canPerform } = useAuthContext();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Tab state from URL params (defaults to the first tab the user can access)
@@ -65,6 +66,24 @@ const People: React.FC = () => {
 
   const loadedEmployeeUser = useRef<string | null>(null);
   const userId = currentUser?.uid;
+  const positionScope = userId ? JSON.stringify([userId, membershipId]) : null;
+  const positionOptions = useRef<{ scope: string; request: Promise<AssignmentOptions>; data?: AssignmentOptions } | null>(null);
+  const warmPositionOptions = () => {
+    if (!positionScope) return;
+    const entry: NonNullable<typeof positionOptions.current> = {
+      scope: positionScope,
+      request: getAssignmentOptions(membershipId ?? ''),
+    };
+    positionOptions.current = entry;
+    void entry.request.then(data => { entry.data = data; }, () => {
+      if (positionOptions.current === entry) positionOptions.current = null;
+    });
+  };
+  const canLoadPositions = canPerform('manage:employees') || canPerform('manage:positions');
+  useEffect(() => {
+    if (canLoadPositions) warmPositionOptions();
+  }, [positionScope, canLoadPositions]);
+
   const deletion = useSyncExternalStore(employeeDeletionState.subscribe, employeeDeletionState.getSnapshot);
   const visibleEmployees = Object.fromEntries(Object.entries(filteredEmployees)
     .map(([letter, items]) => [letter, items.filter(employee => !deletion.hidden.has(employee.id!))] as const)
@@ -235,8 +254,18 @@ const People: React.FC = () => {
     setEditingEmployee(null);
   };
 
+  const handlePositionSaved = (employee: EmployeePosition) => {
+    const entry = positionOptions.current;
+    if (entry?.scope === positionScope && entry?.data) {
+      entry.data = { ...entry.data, employees: [...entry.data.employees.filter(row => row.id !== employee.id), employee] };
+    } else {
+      warmPositionOptions();
+    }
+  };
+
   const handleEmployeeSaved = (employeeId: string) => {
     void refreshEmployee(employeeId);
+    if (!editingEmployee?.id) warmPositionOptions();
     handleEmployeeModalClose();
   };
 
@@ -370,7 +399,7 @@ const People: React.FC = () => {
               />
             </div>
 
-            <CompanyPositions key={userId} open={showPositionsModal} onClose={() => setShowPositionsModal(false)} />
+            <CompanyPositions key={userId} open={showPositionsModal} onClose={() => { setShowPositionsModal(false); warmPositionOptions(); }} />
             <EmployeeInvitations inviteRequest={inviteRequest} target={inviteTarget} actionTarget={invitationAction} onActionHandled={() => setInvitationAction(null)} onBusy={setInvitationBusy}
               onTargetHandled={() => setInviteTarget(null)} onChanged={id => void refreshEmployee(id)}
               onStatuses={handleStatuses} />
@@ -399,7 +428,11 @@ const People: React.FC = () => {
             {/* Creation/Edit Modal */}
             {showEmployeeModal && (
               <EmployeesCreationModal
+                key={`${positionScope}:${editingEmployee?.id ?? ""}`}
                 employee={editingEmployee}
+                preloadedPositions={positionOptions.current?.scope === positionScope ? positionOptions.current ?? undefined : undefined}
+                onPositionSaved={handlePositionSaved}
+                onPositionConflict={warmPositionOptions}
                 onClose={handleEmployeeModalClose}
                 onSave={handleEmployeeSaved}
               />

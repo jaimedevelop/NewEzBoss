@@ -1,3 +1,5 @@
+import { LaborScopeInput } from './LaborScopeInput';
+import { quoteDescription, scopeLabel } from '../../../../../services/estimates/laborQuote';
 import { EzBossLoader } from '../../../../../mainComponents/ui/EzBossLoader';
 import { CurrencyInput } from '../../../../../mainComponents/forms/CurrencyInput';
 import AutoSaveIndicator from '../../../../settings/components/AutoSaveIndicator';
@@ -372,6 +374,7 @@ const SortableRow = ({
 
 // Cells are edited as strings so partial input like "1." isn't rewritten.
 interface RowDraft {
+  scope: string;
   name: string;
   description: string;
   quantity: string;
@@ -381,9 +384,10 @@ interface RowDraft {
 
 type NewItemValues = { name: string; description: string; quantity: number; unitPrice: number; type: string };
 
-const blankDraft = (): RowDraft => ({ name: '', description: '', quantity: '1', unitPrice: '', type: 'manual' });
+const blankDraft = (): RowDraft => ({ scope: '', name: '', description: '', quantity: '1', unitPrice: '', type: 'manual' });
 
 const toDraft = (item: LineItem): RowDraft => ({
+  scope: String(item.laborQuote?.scope ?? ''),
   name: item.name ?? '',
   description: item.description ?? '',
   quantity: String(item.quantity),
@@ -399,8 +403,9 @@ const fieldEquals = (key: keyof RowDraft, a: string, b: string) => {
 
 // Only the fields that changed, so no-op edits never reach the API (it writes
 // a revision row for every line-item PATCH).
-const diffDraft = (draft: RowDraft, saved: RowDraft): LineItemUpdate | null => {
+const diffDraft = (draft: RowDraft, saved: RowDraft, quote?: LineItem['laborQuote']): LineItemUpdate | null => {
   const patch: LineItemUpdate = {};
+  if (quote && draft.scope !== saved.scope) patch.laborQuote = { ...quote, scope: Number(draft.scope) };
   if (!fieldEquals('description', draft.description, saved.description)) patch.description = draft.description.trim();
   if (!fieldEquals('name', draft.name, saved.name)) patch.name = draft.name.trim();
   if (draft.quantity.trim() !== '' && !fieldEquals('quantity', draft.quantity, saved.quantity)) patch.quantity = parseFloat(draft.quantity) || 0;
@@ -461,7 +466,7 @@ const LineItemRow = React.memo(function LineItemRow(props: LineItemRowProps) {
     draftRef.current = next;
     setDraftState(next);
     const saved = savedRef.current;
-    const patch = saved && diffDraft(next, saved);
+    const patch = saved && diffDraft(next, saved, propsRef.current.item?.laborQuote);
     if (idRef.current && patch) propsRef.current.onDraft?.(idRef.current, patch);
   };
 
@@ -485,12 +490,12 @@ const LineItemRow = React.memo(function LineItemRow(props: LineItemRowProps) {
     savedRef.current = incoming;
     if ((Object.keys(next) as (keyof RowDraft)[]).some((key) => next[key] !== local[key])) setDraft(next);
     // The server already has what this row shows (e.g. the page-level Retry succeeded).
-    if (!diffDraft(next, incoming)) setRowError(null);
+    if (!diffDraft(next, incoming, propsRef.current.item?.laborQuote)) setRowError(null);
   }, []);
 
   useEffect(() => {
     syncFromItem();
-  }, [item?.id, item?.name, item?.description, item?.quantity, item?.unitPrice, item?.type, props.saving, syncFromItem]);
+  }, [item?.id, item?.name, item?.description, item?.quantity, item?.unitPrice, item?.laborQuote?.scope, item?.type, props.saving, syncFromItem]);
 
   // A row whose POST succeeded (or was retried elsewhere) keeps its own draft.
   const commit = useCallback((): boolean => {
@@ -536,13 +541,13 @@ const LineItemRow = React.memo(function LineItemRow(props: LineItemRowProps) {
     if (values.quantity.trim() === '') next = { ...next, quantity: saved.quantity };
     if (next !== values) setDraft(next);
 
-    if (!diffDraft(next, saved)) return false;
+    if (!diffDraft(next, saved, propsRef.current.item?.laborQuote)) return false;
     void propsRef.current.onSaveRow(
       idRef.current,
       () => {
         const snapshot = { ...draftRef.current };
         const baseline = savedRef.current;
-        const patch = baseline && diffDraft(snapshot, baseline);
+        const patch = baseline && diffDraft(snapshot, baseline, propsRef.current.item?.laborQuote);
         return patch ? { patch, snapshot } : null;
       },
       (snapshot) => { savedRef.current = snapshot; }
@@ -553,7 +558,7 @@ const LineItemRow = React.memo(function LineItemRow(props: LineItemRowProps) {
   useEffect(() => {
     const flush = () => {
       const saved = savedRef.current;
-      if (saved ? diffDraft(draftRef.current, saved) : (draftRef.current.name.trim() || draftRef.current.description.trim())) commit();
+      if (saved ? diffDraft(draftRef.current, saved, propsRef.current.item?.laborQuote) : (draftRef.current.name.trim() || draftRef.current.description.trim())) commit();
     };
     const unregister = props.registerFlusher(flush);
     return () => {
@@ -603,6 +608,7 @@ const LineItemRow = React.memo(function LineItemRow(props: LineItemRowProps) {
     }
   };
 
+  const quote = item?.laborQuote && { ...item.laborQuote, scope: Number(draft.scope) };
   const quantity = parseFloat(draft.quantity) || 0;
   const unitPrice = parseFloat(draft.unitPrice) || 0;
   const isBlankRow = !item && !creating;
@@ -623,7 +629,7 @@ const LineItemRow = React.memo(function LineItemRow(props: LineItemRowProps) {
             <span className="text-gray-900">{item.description}</span>
           </div>
         </td>
-        <td data-line-item-column="5" className="border-r border-gray-200 py-3 text-right text-gray-700">{item.quantity}</td>
+        <td data-line-item-column="5" className="border-r border-gray-200 py-3 text-right text-gray-700">{item.laborQuote ? scopeLabel(item.laborQuote) : item.quantity}</td>
         <td data-line-item-column="6" className="border-r border-gray-200 py-3 text-center text-gray-700">{formatCurrency(item.unitPrice)}</td>
         <td data-line-item-column="7" className="py-3 text-center font-medium text-gray-900">{formatCurrency(item.total)}</td>
       </SortableRow>
@@ -695,7 +701,10 @@ const LineItemRow = React.memo(function LineItemRow(props: LineItemRowProps) {
         )}
       </td>
       <td data-line-item-column="5" className="border-r border-gray-200 py-2 align-top">
-        <input
+        {quote ? <LaborScopeInput quote={quote} onChange={(next, price) => edit({
+          scope: String(next.scope), unitPrice: String(price),
+          description: quoteDescription(draft.description, next, quote)
+        })} /> : <input
           ref={qtyRef}
           type="text"
           inputMode="numeric"
@@ -708,12 +717,13 @@ const LineItemRow = React.memo(function LineItemRow(props: LineItemRowProps) {
           aria-label="Quantity"
           placeholder="0"
           className={`${CELL_INPUT} text-right ${needsQuantity ? 'border-amber-400' : ''}`}
-        />
+        />}
       </td>
       <td data-line-item-column="6" className="border-r border-gray-200 py-2 text-center align-top">
         <div className="relative">
           <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-sm text-gray-500" aria-hidden="true">$</span>
           <CurrencyInput
+            readOnly={!!quote}
             ref={priceRef}
             type="text"
             inputMode="decimal"
@@ -891,7 +901,7 @@ const LineItemsSection: React.FC<LineItemsSectionProps> = ({
       const items = newItems.map(item => ({
         name: item.name, description: item.description, quantity: item.quantity, unitPrice: item.unitPrice,
         total: item.quantity * item.unitPrice, type: item.type, itemId: item.itemId,
-        productId: item.productId, laborId: item.laborId, notes: item.notes,
+        productId: item.productId, laborId: item.laborId, notes: item.notes, laborQuote: item.laborQuote,
         groupId: item.groupId, collectionId: item.collectionId, collectionName: item.collectionName,
       }));
       const operation = `inventory:${JSON.stringify(items)}`;
@@ -920,7 +930,7 @@ const LineItemsSection: React.FC<LineItemsSectionProps> = ({
       const items = newItems.map(item => ({
         name: item.name, description: item.description, quantity: item.quantity, unitPrice: item.unitPrice,
         total: item.quantity * item.unitPrice, type: item.type, itemId: item.itemId,
-        productId: item.productId, laborId: item.laborId, notes: item.notes,
+        productId: item.productId, laborId: item.laborId, notes: item.notes, laborQuote: item.laborQuote,
         groupId: item.groupId, collectionId: item.collectionId, collectionName: item.collectionName,
       }));
       const operation = `collection:${JSON.stringify(items)}`;

@@ -14,7 +14,6 @@ import {
   Menu,
   X,
   LayoutList,
-  LogOut,
   User,
   ShoppingCart,
   Receipt,
@@ -26,6 +25,7 @@ import {
   Wrench
 } from 'lucide-react';
 import { useAuthContext } from '../contexts/AuthContext';
+import SignOutButton from './ui/SignOutButton';
 import ProfileSquare from './ui/ProfileSquare';
 import EstimateWritingIcon from './ui/EstimateWritingIcon';
 import InventoryPackingIcon from './ui/InventoryPackingIcon';
@@ -96,6 +96,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   };
 
   const navigation = [
+    { name: 'Attendance', href: '/attendance', icon: ClipboardList, key: 'attendance' },
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, key: 'dashboard' },
     { name: 'Leads', href: '/leads', icon: UsersRound, key: 'estimates' },
     { name: 'Estimates', href: '/estimates', icon: EstimateWritingIcon, key: 'estimates' },
@@ -103,21 +104,22 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     { name: 'Inventory', href: '/inventory', icon: InventoryPackingIcon, key: 'inventory' },
     { name: 'Collections', href: '/collections', icon: LayoutList, key: 'collections' },
     { name: 'Work Orders', href: '/work-orders', icon: ClipboardList, key: 'work-orders' },
-    { name: 'Claims', href: '/claims', icon: Wrench, key: 'estimates' },
+    { name: 'Claims', href: '/claims', icon: Wrench, key: 'claims' },
     { name: 'Finances', href: '/finances', icon: DollarSign, key: 'finances' },
     { name: 'Purchasing', href: '/purchasing', icon: ShoppingCart, key: 'purchasing' },
     { name: 'People', href: '/people', icon: User, key: ['employees', 'clients'] },
-    { name: 'Point of Sale', href: '/point-of-sale', icon: Receipt, key: 'estimates' },
+    { name: 'Point of Sale', href: '/point-of-sale', icon: Receipt, key: 'point-of-sale' },
     { name: 'Access Control', href: '/access-control', icon: ShieldCheck, key: 'access-control' },
     { name: 'Browser', href: '/browser', icon: Search, key: 'browser' },
     { name: 'Client Requests', href: '/estimate-requests', icon: ClipboardList, key: 'estimate-requests' },
     ...(isSuperuser ? [{name:'Reports',href:'/reports',icon:Bug,key:'reports'}] : []),
     { name: 'Database Management', href: '/database-management', icon: Database, key: 'database-management' },
-  ].filter((item) => item.key === 'reports' ? isSuperuser : item.key === 'browser'
+  ].filter((item) => item.key === 'attendance' ? canAccessPage('attendance') && ((accountKind === 'employee' && canPerform('own:attendance')) || canPerform('read:employees')) : item.key === 'reports' ? isSuperuser : item.key === 'browser'
     ? activeMemberships.some(m => m.id === membershipId)
-    : ['/claims','/leads'].includes(item.href) ? canAccessPage('estimates') && canPerform('read:estimates')
+    : item.href === '/leads' ? canAccessPage('estimates') && canPerform('read:estimates')
+    : item.key === 'claims' ? canAccessPage('claims') && canPerform('read:estimates')
     : item.key === 'estimate-requests'
-      ? canAccessPage('estimates') && canPerform('read:estimate-requests')
+      ? canAccessPage('estimate-requests') && canPerform('read:estimate-requests')
       : canAccessPage(item.key));
 
   const isActive = (path: string) => {
@@ -156,31 +158,32 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           {/* Header */}
           <div className="relative bg-slate-800 flex-shrink-0 min-h-32 flex flex-col justify-center">
             <button
-              className="lg:hidden absolute top-2 left-2 text-gray-400 hover:text-white transition-colors duration-200"
+              className="lg:hidden absolute z-30 top-2 left-2 text-gray-400 hover:text-white transition-colors duration-200"
               onClick={() => setSidebarOpen(false)}
               aria-label="Close sidebar"
             >
               <X className="h-6 w-6" />
             </button>
-            <ProfileSquare />
-            {activeMemberships.length > 1 && (
-              <Dropdown
-                aria-label="Company"
-                className="m-3"
-                value={membershipId ?? ''}
-                onChange={selectCompany}
-                clearable={false}
-                appearance="sidebar"
-                color={activeMemberships.find(m => m.id === membershipId)?.kind === 'owner' ? 'orange' : 'regular'}
-                options={activeMemberships.map(m => ({
-                  value: m.id,
-                  label: m.companyName?.trim() || `Company ${m.ownerId}`,
-                  color: m.kind === 'owner' ? 'orange' : 'regular',
-                  icon: m.kind === 'owner' ? <Crown className="h-4 w-4" aria-hidden="true" /> : <Briefcase className="h-4 w-4" aria-hidden="true" />,
-                  iconLabel: m.kind === 'owner' ? 'Owner' : 'Employee',
-                }))}
-              />
-            )}
+            <ProfileSquare key={String(sidebarOpen)} onSignOut={handleSignOut} signingOut={isSigningOut}>
+              {activeMemberships.length > 1 && (
+                <Dropdown
+                  aria-label="Company"
+                  className="m-3"
+                  value={membershipId ?? ''}
+                  onChange={selectCompany}
+                  clearable={false}
+                  appearance="sidebar"
+                  color={activeMemberships.find(m => m.id === membershipId)?.kind === 'owner' ? 'orange' : 'regular'}
+                  options={activeMemberships.map(m => ({
+                    value: m.id,
+                    label: m.companyName?.trim() || `Company ${m.ownerId}`,
+                    color: m.kind === 'owner' ? 'orange' : 'regular',
+                    icon: m.kind === 'owner' ? <Crown className="h-4 w-4" aria-hidden="true" /> : <Briefcase className="h-4 w-4" aria-hidden="true" />,
+                    iconLabel: m.kind === 'owner' ? 'Owner' : 'Employee',
+                  }))}
+                />
+              )}
+            </ProfileSquare>
           </div>
 
           {/* Navigation */}
@@ -232,15 +235,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 </Link>
               )}
 
-              {/* Sign Out Button */}
-              <button
-                onClick={handleSignOut}
-                disabled={isSigningOut}
-                className="w-full mt-2 group flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-all duration-200 text-red-500 hover:bg-slate-800 hover:text-red-400 border-2 border-red-600 hover:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <LogOut className="mr-3 h-5 w-5 transition-colors duration-200 text-red-500 group-hover:text-red-400" />
-                {isSigningOut ? 'Signing out...' : 'Sign Out'}
-              </button>
+              <SignOutButton onSignOut={handleSignOut} signingOut={isSigningOut} />
             </div>
           </nav>
 

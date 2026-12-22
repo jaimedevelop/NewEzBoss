@@ -1,3 +1,5 @@
+import { LaborScopeInput } from './estimateDashboard/estimateTab/LaborScopeInput';
+import { quoteDescription } from '../../../services/estimates/laborQuote';
 import { formatDollarAmount } from '../../../mainComponents/forms/CurrencyInput';
 import { estimatesApiRequest } from '../../../services/estimates/estimatesApi';
 import React, { useState, useEffect } from 'react';
@@ -77,6 +79,7 @@ import { invoiceBalance, money, issueSaleInvoice, readRegister, registerKey, toC
 import type { LineItem as ImportedLineItem } from '../../../services/estimates';
 
 interface LineItem {
+  laborQuote?: ImportedLineItem['laborQuote'];
   name?: string;
   id: string;
   description: string;
@@ -321,13 +324,20 @@ const EstimateEditor: React.FC<EstimateCreationFormProps & {lead?: Lead}> = ({ o
   const [posSource, setPosSource] = useState<Estimate | null>();
   useEffect(() => {
     if (!transaction?.sourceId || transaction.invoiceId) return;
-    let active = true;
-    const refresh = () => getEstimate(transaction.sourceId!).then(doc => {
-      if (active) setPosSource(doc);
-    }).catch(() => { if (active) setPosSource(null); });
+    let revision = 0;
+    const refresh = async () => {
+      const request = ++revision;
+      setPosSource(undefined);
+      try {
+        const doc = await getEstimate(transaction.sourceId!, { cache: 'no-store' });
+        if (request === revision) setPosSource(doc);
+      } catch {
+        if (request === revision) setPosSource(null);
+      }
+    };
     void refresh();
     window.addEventListener('focus', refresh);
-    return () => { active = false; window.removeEventListener('focus', refresh); };
+    return () => { revision++; window.removeEventListener('focus', refresh); };
   }, [transaction?.sourceId, transaction?.invoiceId]);
   const savingInvoice = React.useRef(false);
   const [companyTaxRate, setCompanyTaxRate] = useState<number | null>(null);
@@ -1035,12 +1045,14 @@ const EstimateEditor: React.FC<EstimateCreationFormProps & {lead?: Lead}> = ({ o
         <p className="font-mono text-sm text-orange-700">{receiptNumber(transactionId)}</p>
         {posSource && balance ? <>
           <p className="font-semibold">{posSource.customerName}</p>
+          {balance.refunded > 0 && <span className="inline-block rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Refunded</span>}
           <dl className="space-y-2 tabular-nums">
             <div className="flex justify-between"><dt>Sale total</dt><dd>{money(toCents(posSource.total))}</dd></div>
-            <div className="flex justify-between"><dt>Already paid</dt><dd>{money(balance.paid)}</dd></div>
+            <div className="flex justify-between"><dt>{balance.adjusted ? 'Net received' : 'Already paid'}</dt><dd>{money(balance.paid)}</dd></div>
             <div className="flex justify-between border-t pt-2 font-semibold"><dt>{balance.due < 0 ? 'Credit' : 'Balance due'}</dt><dd>{money(Math.abs(balance.due))}</dd></div>
+            {balance.refunded > 0 && <div className="flex justify-between"><dt>Refunded</dt><dd>{money(balance.refunded)}</dd></div>}
           </dl>
-          <p className="text-sm text-gray-600">{balance.due === 0 ? 'Paid in full. No additional payment is needed.' :
+          <p className="text-sm text-gray-600">{balance.adjusted ? 'Refunds and disputes do not automatically reopen the invoice balance.' : balance.due === 0 ? 'Paid in full. No additional payment is needed.' :
             balance.paid ? 'The invoice will include the payments already recorded on this receipt.' : 'You can record payments on the invoice once it is created.'}</p>
         </> : <p role="status">{posSource === null ? 'Payment details unavailable. Check the invoice balance before taking payment.' : 'Checking payments…'}</p>}
       </div>
@@ -1303,8 +1315,14 @@ const EstimateEditor: React.FC<EstimateCreationFormProps & {lead?: Lead}> = ({ o
                               />
                             </div>
                           </td>
-                          <td data-line-item-column="5" className="border-r border-gray-200 py-2 text-right"><InputField type="text" inputMode="numeric" value={item.quantity} onChange={(e) => { const val = e.target.value; if (val === '' || /^\d+$/.test(val)) updateLineItem(item.id, 'quantity', val); }} placeholder="0" className="w-full text-right" /></td>
-                          <td data-line-item-column="6" className="border-r border-gray-200 py-2 text-right"><InputField currency type="text" inputMode="decimal" value={item.unitPrice} onChange={(e) => { const val = e.target.value; if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) updateLineItem(item.id, 'unitPrice', val); }} placeholder="0.00" className="w-full text-right" /></td>
+                          <td data-line-item-column="5" className="border-r border-gray-200 py-2 text-right">
+                            {item.laborQuote ? <LaborScopeInput quote={item.laborQuote} onChange={(next, price) =>
+                              updateLineItems(rows => rows.map(row => row.id === item.id ? {
+                                ...row, laborQuote: next, unitPrice: String(price), total: price,
+                                description: quoteDescription(row.description, next, row.laborQuote)
+                              } : row))
+                            } /> : <InputField type="text" inputMode="numeric" value={item.quantity} onChange={(e) => { const val = e.target.value; if (val === '' || /^\d+$/.test(val)) updateLineItem(item.id, 'quantity', val); }} placeholder="0" className="w-full text-right" />}</td>
+                          <td data-line-item-column="6" className="border-r border-gray-200 py-2 text-right"><InputField readOnly={!!item.laborQuote} currency type="text" inputMode="decimal" value={item.unitPrice} onChange={(e) => { const val = e.target.value; if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) updateLineItem(item.id, 'unitPrice', val); }} placeholder="0.00" className="w-full text-right" /></td>
                           <td data-line-item-column="7" className="py-3 text-right font-medium text-gray-900">${formatDollarAmount(item.total)}</td>
                           <td data-line-item-column="8" className="py-3 text-right"><button type="button" onClick={() => removeLineItem(item.id)} className="p-1 text-gray-400 transition-colors hover:text-red-600" title="Delete item" aria-label={`Delete ${item.description || 'line item'}`}><Trash2 className="h-4 w-4" /></button></td>
                         </SortableLineItemRow>

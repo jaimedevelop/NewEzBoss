@@ -1,15 +1,14 @@
 // src/pages/purchasing/Purchasing.tsx
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ShoppingCart, Plus } from 'lucide-react';
 import { Alert } from '../../mainComponents/ui/Alert';
 import {
   subscribeToPurchaseOrders,
-  getPurchaseOrderStats,
+  filterPurchaseOrders,
   type PurchaseOrderWithId,
   type PurchaseOrderFilters,
-  type PurchaseOrderStats,
   deletePurchaseOrder
 } from '../../services/purchasing';
 import PurchaseOrdersList from './components/PurchaseOrdersList';
@@ -19,8 +18,7 @@ import VariableHeader from '../../mainComponents/ui/VariableHeader';
 const Purchasing: React.FC = () => {
   const [searchParams] = useSearchParams();
   const poId = searchParams.get('poId');
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderWithId[]>([]);
-  const [, setStats] = useState<PurchaseOrderStats | null>(null);
+  const [orders, setPurchaseOrders] = useState<PurchaseOrderWithId[]>([]);
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -35,36 +33,25 @@ const Purchasing: React.FC = () => {
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
   // Subscribe to purchase orders
-  useEffect(() => {
-    const filterParams: PurchaseOrderFilters = {
-      ...filters,
-      searchTerm: searchTerm || undefined,
-      status: statusFilter !== 'all' ? statusFilter as any : undefined,
-    };
+  const purchaseOrders = useMemo(() => filterPurchaseOrders(orders, {
+    ...filters,
+    searchTerm: searchTerm || undefined,
+    status: statusFilter === 'all' ? undefined : statusFilter as PurchaseOrderWithId['status'],
+  }), [orders, filters, searchTerm, statusFilter]);
 
+  useEffect(() => {
     const unsubscribe = subscribeToPurchaseOrders(
       (pos) => {
         setLoadError('');
         setPurchaseOrders(pos);
         setLoading(false);
       },
-      filterParams,
+      undefined,
       error => { setLoading(false); setLoadError(error instanceof Error ? error.message : String(error)); }
     );
 
     return () => unsubscribe();
-  }, [filters, searchTerm, statusFilter, retry]);
-
-  // Load stats
-  useEffect(() => {
-    const loadStats = async () => {
-      const result = await getPurchaseOrderStats();
-      if (result.success && result.data) {
-        setStats(result.data);
-      }
-    };
-    loadStats();
-  }, [purchaseOrders]); // Reload stats when P.O.s change
+  }, [retry]);
 
   // Auto-hide success banner
   useEffect(() => {
