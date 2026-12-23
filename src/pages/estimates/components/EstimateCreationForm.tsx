@@ -3,7 +3,7 @@ import { quoteDescription } from '../../../services/estimates/laborQuote';
 import { formatDollarAmount } from '../../../mainComponents/forms/CurrencyInput';
 import { estimatesApiRequest } from '../../../services/estimates/estimatesApi';
 import React, { useState, useEffect } from 'react';
-import { loadLeads, type Lead } from '../../leads/api';
+import { loadLead, type Lead } from '../../leads/api';
 import { AddLineItemsControl } from './AddLineItemsControl';
 import { normalizeDefaultTaxRate } from './defaultTaxRate';
 import { createPortal } from 'react-dom';
@@ -264,23 +264,25 @@ const SortableLineItemRow = ({ item, children }: { item: LineItem; children: Rea
 export const EstimateCreationForm: React.FC<EstimateCreationFormProps> = props => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const { canPerform, membershipId } = useAuthContext();
   const id = params.get('leadId');
-  const [lead, setLead] = useState<Lead>();
+  const [loaded, setLoaded] = useState<{ membership: typeof membershipId; lead: Lead }>();
+  const lead = loaded && loaded.membership === membershipId ? loaded.lead : undefined;
   const [failed, setFailed] = useState(false);
-  const conflict = ['parent','projectId','posTransaction','mode'].some(key => params.has(key));
+  const conflict = !['read:leads','write:leads','read:estimates','write:estimates'].every(key => canPerform(key)) ||
+    ['parent','projectId','posTransaction','mode'].some(key => params.has(key));
   useEffect(() => {
     if (!id || conflict) return;
     let active = true;
     setFailed(false);
-    loadLeads().then(({items}) => {
+    loadLead(id).then(match => {
       if (!active) return;
-      const match = items.find(item => item.id === id);
       if (!match || match.status !== 'closed' || match.unavailable) setFailed(true);
       else if (match.estimateId) navigate('/estimates/'+match.estimateId, {replace:true});
-      else setLead(match);
+      else setLoaded({membership: membershipId, lead: match});
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [id, conflict, navigate]);
+  }, [id, conflict, navigate, membershipId]);
   if (id !== null && (!id || conflict || failed)) return <div role="alert">Lead unavailable. <button onClick={() => navigate('/leads')}>Return to Leads</button></div>;
   if (id && lead?.id !== id) return <p>Loading lead…</p>;
   return <EstimateEditor key={id} {...props} lead={id ? lead : undefined} />;
@@ -399,7 +401,7 @@ const EstimateEditor: React.FC<EstimateCreationFormProps & {lead?: Lead}> = ({ o
     } else {
       previewEstimateNumber();
     }
-    if (canUseProjectSelection && !sourceProjectId) {
+    if (canUseProjectSelection && !sourceProjectId && !lead) {
       loadProjects();
     }
     setDefaultEstimateDates();
@@ -1178,7 +1180,7 @@ const EstimateEditor: React.FC<EstimateCreationFormProps & {lead?: Lead}> = ({ o
               <InputField value={sourceProject.name} readOnly />
             </FormField>
           )}
-          {!isChangeOrder && !sourceProjectId && canUseProjectSelection && (
+          {!isChangeOrder && !sourceProjectId && !lead && canUseProjectSelection && (
             <FormField label="Project">
               <SelectField
                 value={formData.projectId}

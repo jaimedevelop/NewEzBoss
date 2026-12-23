@@ -1,9 +1,10 @@
 ﻿import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Search, UsersRound, X } from 'lucide-react';
 import { useAuthContext } from '../../contexts/AuthContext';
+import VariableHeader from '../../mainComponents/ui/VariableHeader';
 import ClientSelectModal from '../estimates/components/estimateDashboard/estimateTab/ClientSelectModal';
-import { loadLeads, mutate, newLead, type Catalog, type Lead } from './api';
+import { loadLead, loadLeads, type LeadSummary, mutate, newLead, type Catalog, type Lead } from './api';
 
 const control =
   'rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:ring-2 focus:ring-orange-400';
@@ -15,7 +16,6 @@ const initialFilters = {
   search: '',
   status: '',
   source: '',
-  relationship: '',
   from: '',
   to: '',
 };
@@ -27,9 +27,12 @@ export default function Leads() {
 
 function Workspace() {
   const { canPerform } = useAuthContext();
-  const write = canPerform('write:estimates');
+  const write = canPerform('write:leads');
+  const handoff = write && canPerform('read:estimates') && canPerform('write:estimates');
+  const choices = handoff ? statuses : statuses.slice(0, 2);
+  const [total, setTotal] = useState(0);
   const navigate = useNavigate();
-  const [items, setItems] = useState<Lead[]>([]);
+  const [items, setItems] = useState<LeadSummary[]>([]);
   const [catalog, setCatalog] = useState<Catalog>({
     source: [],
     relationship: [],
@@ -48,23 +51,26 @@ function Workspace() {
     let current = true;
     setLoading(true);
     setError('');
-    loadLeads()
+    const timer = window.setTimeout(() => loadLeads(filters, page, byName)
       .then((result) => {
         if (current) {
+          if (page && !result.items.length) setPage(0);
+          setTotal(result.total);
           setItems(result.items);
           setCatalog(result.catalog);
         }
       })
       .catch((e) => {
-        if (current) setError(e.message);
+        if (current) { setItems([]); setTotal(0); setError(e.message); }
       })
       .finally(() => {
         if (current) setLoading(false);
-      });
+      }), filters.search ? 250 : 0);
     return () => {
+      window.clearTimeout(timer);
       current = false;
     };
-  }, [revision]);
+  }, [revision, filters, page, byName]);
 
   function open(item: Lead, readonly = false) {
     setError('');
@@ -83,21 +89,23 @@ function Workspace() {
       setBusy(false);
     }
   }
-  function save(item: Lead) {
+  function save(item: LeadSummary) {
     if (
       item.status === 'closed' &&
       !confirm('Close this lead and start an estimate?')
     )
       return;
     return run(async () => {
-      await mutate(item.id, 'PUT', item);
+      const full = 'notes' in item ? item : await loadLead(item.id);
+      // Submit the version displayed in the row, even if the detail changed.
+      await mutate(item.id, 'PUT', {...full, status: item.status, version: item.version});
       setEditing(null);
       if (item.status === 'closed')
         navigate('/estimates/new?leadId=' + item.id);
       else setRevision((r) => r + 1);
     });
   }
-  function remove(item: Lead) {
+  function remove(item: LeadSummary) {
     if (confirm('Delete ' + item.leadName + '?'))
       void run(async () => {
         await mutate(item.id, 'DELETE', { version: item.version });
@@ -117,33 +125,10 @@ function Workspace() {
         });
       });
   }
-  const query = filters.search.trim().toLowerCase();
-  const filtered = items.filter(
-    (item) =>
-      (!filters.status || item.status === filters.status) &&
-      (!filters.source || item.source === filters.source) &&
-      (!filters.relationship || item.relationship === filters.relationship) &&
-      (!filters.from || item.leadDate >= filters.from) &&
-      (!filters.to || item.leadDate <= filters.to) &&
-      ([
-        item.leadName,
-        item.customerName,
-        item.customerEmail,
-        item.customerPhone,
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(query) ||
-        (!!query.replace(/\D/g, '') &&
-          item.customerPhone
-            .replace(/\D/g, '')
-            .includes(query.replace(/\D/g, '')))),
-  );
-  if (byName) filtered.sort((a, b) => a.leadName.localeCompare(b.leadName));
-  const current = Math.min(
-    page,
-    Math.max(0, Math.ceil(filtered.length / 25) - 1),
-  );
+  function openRow(item: LeadSummary, readonly = false) {
+    void run(async () => open(await loadLead(item.id), readonly));
+  }
+  const current = page;
   const notice = error && (
     <div role="alert" className="my-3 text-sm text-red-700">
       {error}{' '}
@@ -199,12 +184,12 @@ function Workspace() {
             }
           >
             <option value="">Select</option>
-            {(kind === 'status' ? statuses : catalog[kind]).map((v) => (
+            {(kind === 'status' ? (view ? statuses : choices) : catalog[kind]).map((v) => (
               <option key={v}>{v}</option>
             ))}
           </select>
         </label>
-        {kind !== 'status' && !view && (
+        {kind !== 'status' && !view && canPerform('manage:lead-sources') && (
           <button type="button" className={action} onClick={() => add(kind)}>
             + Add
           </button>
@@ -212,86 +197,89 @@ function Workspace() {
       </div>
     );
   }
+  function filterProps(key: keyof typeof initialFilters) {
+    return {
+      value: filters[key],
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+        setPage(0);
+        setFilters({ ...filters, [key]: event.target.value });
+      },
+    };
+  }
+
   return (
-    <section className="space-y-4">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Leads</h1>
-        {write && (
+    <section className="space-y-8">
+      <VariableHeader
+        title="Leads"
+        subtitle="Track customer inquiries and turn leads into estimates."
+        Icon={UsersRound}
+        compactWithMobileMenu
+        rightAction={loading ? undefined : {
+          label: 'New Lead',
+          capability: 'write:leads',
+          Icon: Plus,
+          onClick: () => open(newLead()),
+        }}
+      />
+      <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          {(['from', 'to'] as const).map((key) => (
+            <label key={key} className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium capitalize text-gray-600 sm:flex-none sm:flex-row sm:items-center sm:gap-2">
+              {key}
+              <input type="date" className={control + ' min-w-0 w-full sm:w-auto'} {...filterProps(key)} />
+            </label>
+          ))}
           <button
-            className={primary}
-            disabled={loading}
-            onClick={() => open(newLead())}
-          >
-            <Plus size={17} /> New lead
-          </button>
-        )}
-      </header>
-      <div className="card p-4">
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              'search',
-              'status',
-              'source',
-              'relationship',
-              'from',
-              'to',
-            ] as const
-          ).map((key) => {
-            const props = {
-              className: control + ' capitalize',
-              'aria-label': key,
-              value: filters[key],
-              onChange: (
-                e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-              ) => {
-                setPage(0);
-                setFilters({ ...filters, [key]: e.target.value });
-              },
-            };
-            return key === 'search' || key === 'from' || key === 'to' ? (
-              <label
-                key={key}
-                className="flex items-center gap-1 text-sm capitalize"
-              >
-                {key !== 'search' && key}
-                <input
-                  {...props}
-                  type={key === 'search' ? 'search' : 'date'}
-                  placeholder="Search leads or customers"
-                />
-              </label>
-            ) : (
-              <select key={key} {...props}>
-                <option value="">
-                  All {key === 'status' ? 'statuses' : key + 's'}
-                </option>
-                {(key === 'status' ? statuses : catalog[key]).map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
-            );
-          })}
-          <button
-            className={action}
+            className={action + ' ml-auto max-sm:w-full max-sm:text-right'}
             onClick={() => {
               setFilters(initialFilters);
               setPage(0);
             }}
           >
-            Clear
+            Clear filters
           </button>
         </div>
-        {!editing && notice}
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="hidden bg-gray-50 text-gray-600 md:table-header-group">
-              <tr>
-                <th className="p-3">
-                  <button onClick={() => setByName(false)}>Date ↓</button>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-[1fr_10rem_10rem]">
+          <div className="relative col-span-2 min-w-0 md:col-span-1">
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
+            <input
+              type="search"
+              maxLength={200} aria-label="Search leads"
+              placeholder="Search leads or customers"
+              className="w-full rounded-md border border-gray-300 py-2 pl-10 pr-3 text-sm focus:ring-2 focus:ring-orange-500"
+              {...filterProps('search')}
+            />
+          </div>
+          {(['status', 'source'] as const).map((key) => (
+            <select
+              key={key}
+              aria-label={key}
+              className="min-w-0 cursor-pointer rounded-md border border-orange-200 bg-orange-50 px-2 py-2 text-sm font-medium capitalize text-orange-700 hover:bg-orange-100 focus:ring-2 focus:ring-orange-500"
+              {...filterProps(key)}
+            >
+              <option value="">{key === 'status' ? 'All statuses' : 'All sources'}</option>
+              {(key === 'status' ? statuses : catalog.source).map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          ))}
+        </div>
+      </div>
+      {!editing && notice}
+      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="block w-full divide-y divide-gray-200 text-left text-sm text-gray-500 md:table md:min-w-[960px]">
+            <thead className="hidden border-b border-gray-200 bg-gray-50 md:table-header-group">
+              <tr className="[&>th]:px-3 [&>th]:py-3 [&>th]:text-xs [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-wider">
+                <th aria-sort={byName ? 'none' : 'descending'}>
+                  <button className="flex items-center gap-1 uppercase tracking-wider aria-pressed:text-orange-700" aria-pressed={!byName} onClick={() => setByName(false)}>
+                    Date {!byName && <ArrowDown size={14} />}
+                  </button>
                 </th>
-                <th>
-                  <button onClick={() => setByName(true)}>Lead name</button>
+                <th aria-sort={byName ? 'ascending' : 'none'}>
+                  <button className="flex items-center gap-1 uppercase tracking-wider aria-pressed:text-orange-700" aria-pressed={byName} onClick={() => setByName(true)}>
+                    Lead name {byName && <ArrowUp size={14} />}
+                  </button>
                 </th>
                 <th>Customer info</th>
                 <th>Source</th>
@@ -299,15 +287,15 @@ function Workspace() {
                 <th>Actions</th>
               </tr>
             </thead>
-            <tbody>
-              {filtered.slice(current * 25, current * 25 + 25).map((item) => (
+            <tbody className="block divide-y divide-gray-100 bg-white md:table-row-group">
+              {items.map((item) => (
                 <tr
                   key={item.id}
-                  className="grid gap-2 border-t py-3 md:table-row"
+                  className="grid gap-2 break-words p-4 transition-colors hover:bg-gray-50 md:table-row md:[&>td]:px-3 md:[&>td]:py-4"
                 >
-                  <td className="md:p-3">{item.leadDate}</td>
+                  <td className="whitespace-nowrap">{item.leadDate}</td>
                   <td>
-                    <button className={action} onClick={() => open(item, true)}>
+                    <button className="text-left font-medium text-gray-900 hover:text-orange-700" onClick={() => openRow(item, true)}>
                       {item.leadName}
                     </button>
                   </td>
@@ -318,7 +306,8 @@ function Workspace() {
                     </div>
                   </td>
                   <td>
-                    {item.source} {item.relationship}
+                    {item.source}
+                    <div className="text-xs">{item.relationship}</div>
                   </td>
                   <td>
                     <select
@@ -337,7 +326,7 @@ function Workspace() {
                         save({ ...item, status: e.target.value })
                       }
                     >
-                      {statuses.map((s) => (
+                      {(item.status === 'closed' ? statuses : choices).map((s) => (
                         <option key={s}>{s}</option>
                       ))}
                     </select>
@@ -348,7 +337,7 @@ function Workspace() {
                         item.unavailable ? (
                           'Estimate unavailable'
                         ) : (
-                          (item.estimateId || write) && (
+                          (item.estimateId ? canPerform('read:estimates') : handoff) && (
                             <button
                               className={action}
                               onClick={() =>
@@ -371,12 +360,13 @@ function Workspace() {
                             <>
                               <button
                                 className={action}
-                                onClick={() => open(item)}
+                                onClick={() => openRow(item)}
                               >
                                 Edit
                               </button>
                               <button
                                 className={action}
+                                hidden={!handoff}
                                 disabled={busy}
                                 onClick={() =>
                                   save({ ...item, status: 'closed' })
@@ -386,7 +376,7 @@ function Workspace() {
                               </button>
                             </>
                           )}
-                          {canPerform('delete:estimates') && (
+                          {canPerform('delete:leads') && (
                             <button
                               disabled={busy}
                               className="text-red-700"
@@ -404,13 +394,13 @@ function Workspace() {
             </tbody>
           </table>
         </div>
-        <div className="flex justify-between py-4 text-sm">
+        <div className="flex justify-between border-t border-gray-200 p-4 text-sm text-gray-600 [&_button:disabled]:opacity-50">
           <span>
             {loading
               ? 'Loading…'
-              : filtered.length
-                ? filtered.length + ' leads'
-                : items.length
+              : total
+                ? total + ' leads'
+                : Object.values(filters).some(Boolean)
                   ? 'No matches'
                   : 'No leads yet'}
           </span>
@@ -420,7 +410,7 @@ function Workspace() {
             </button>
             {current + 1}
             <button
-              disabled={(current + 1) * 25 >= filtered.length}
+              disabled={(current + 1) * 25 >= total}
               onClick={() => setPage(current + 1)}
             >
               Next
@@ -483,6 +473,7 @@ function Workspace() {
                 {!view && (
                   <button
                     type="button"
+                    hidden={!editing.customerId && !canPerform('read:clients')}
                     className={action}
                     onClick={() =>
                       editing.customerId
@@ -521,7 +512,7 @@ function Workspace() {
             {notice}
             {!view && (
               <footer className="flex justify-end gap-4">
-                {editing.status !== 'closed' && (
+                {handoff && editing.status !== 'closed' && (
                   <button
                     type="button"
                     disabled={busy}

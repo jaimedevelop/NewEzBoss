@@ -274,12 +274,13 @@ const AuthSessionProvider: React.FC<AuthProviderProps> = ({ children }) => {
       (item !== 'purchasing' || effective?.capabilities['read:inventory']?.allowed === true && ['inventory-products','inventory-tools','inventory-equipment'].every(page => effective?.pages[page]?.allowed === true)) : isSuperuser || pageKeys === '*' || !!pageKeys?.includes(item.startsWith("inventory-") ? "inventory" : item));
   const canPerform = (key: string) => ready && (accountKind === 'employee'
     ? effective?.capabilities[key]?.allowed === true
-    : canAccessPage(key.split(':')[1]));
+    : canAccessPage(key === 'manage:lead-sources' ? 'leads' : key.split(':')[1]));
   const landingPage = (accountKind === 'employee' && canPerform('assigned:work-orders') ? '/work-orders' :
     ['dashboard','estimates','projects','inventory','collections','work-orders','finances','purchasing','employees','clients','settings','access-control','database-management',
-      'claims','point-of-sale','estimate-requests','attendance']
+      'claims','point-of-sale','estimate-requests','leads','attendance']
       .find(key => canAccessPage(key) &&
-        (accountKind !== 'employee' || !['claims', 'point-of-sale', 'estimate-requests', 'attendance'].includes(key) || effective?.employeeEnabledPages?.includes(key)) &&
+        (accountKind !== 'employee' || !['claims', 'point-of-sale', 'estimate-requests', 'leads', 'attendance'].includes(key) || effective?.employeeEnabledPages?.includes(key)) &&
+        (key !== 'leads' || canPerform('read:leads')) &&
         (key !== 'claims' || canPerform('read:estimates')) &&
         (key !== 'estimate-requests' || canPerform('read:estimate-requests')) &&
         (key !== 'attendance' || (accountKind === 'employee' && canPerform('own:attendance')) || canPerform('read:employees')))?.replace(/^(employees|clients)$/, 'people')) || '/no-access';

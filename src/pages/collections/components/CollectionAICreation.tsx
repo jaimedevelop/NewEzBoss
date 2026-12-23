@@ -307,7 +307,7 @@ function CollectionAIForm({ storageKey, draftKey, collectionId }: { storageKey?:
     }
 
     function undoRemoval() {
-        const last = removed.at(-1);
+        const last = removed[removed.length - 1];
         if (!generated || !last || locked) return;
         const items = [...generated.collection.items];
         items.splice(last.index, 0, last.item);
