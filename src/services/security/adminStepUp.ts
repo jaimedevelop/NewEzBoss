@@ -3,7 +3,7 @@ import { authRequest, getCookieSessionHandle } from '../authClient';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { getAuth0Client } from '../apiAuth';
 
-type Presenter = (action: () => Promise<string>) => Promise<string>;
+type Presenter = (action: (code?: string) => Promise<string>) => Promise<string>;
 let presenter: Presenter | undefined;
 let pending: Promise<string> | undefined;
 export function installAdminStepUpPresenter(value: Presenter): () => void {
@@ -16,7 +16,7 @@ export class AdminVerificationRequired extends Error {
   }
 }
 
-async function presentVerification(action: () => Promise<string>): Promise<string> {
+async function presentVerification(action: (code?: string) => Promise<string>): Promise<string> {
   if (!presenter) throw new AdminVerificationRequired('Administrator verification is unavailable. Please sign in again.');
   try {
     return await presenter(action);
@@ -30,10 +30,14 @@ async function freshAdminToken(expected?:{subject:string;sessionId:string}): Pro
     const original=await authRequest('/get-session');
     if(expected && (original?.user?.id!==expected.subject || original?.session?.id!==expected.sessionId))throw new Error('Account changed during verification. The action was not retried.');
     if(!original?.session?.id || !presenter)throw new Error('Administrator verification is unavailable. Please sign in again.');
-    return presentVerification(async()=>{
-      const challenge=await authRequest('/ezboss/admin/challenge',{});
-      const response=await startAuthentication({optionsJSON:challenge.options});
-      await authRequest('/ezboss/admin/verify',{transactionId:challenge.transactionId,response});
+    return presentVerification(async(code)=>{
+      if(code!==undefined){
+        await authRequest('/ezboss/admin/totp',{sessionId:original.session.id,code});
+      }else{
+        const challenge=await authRequest('/ezboss/admin/challenge',{});
+        const response=await startAuthentication({optionsJSON:challenge.options});
+        await authRequest('/ezboss/admin/verify',{transactionId:challenge.transactionId,response});
+      }
       const current=await authRequest('/get-session');
       if(current?.user?.id!==original.user.id || current?.session?.id!==original.session.id)throw new Error('Account changed during verification. The action was not retried.');
       return getCookieSessionHandle(original.user.id,original.session.id);
@@ -82,6 +86,6 @@ export function adminVerificationMessage(error: unknown): string {
     'Account changed during verification. The action was not retried.',
     'Administrator authentication returned no access token. Please sign in again.',
   ].includes(error.message)) return error.message;
-  if(betterAuthEnabled)return 'Security verification was cancelled or could not finish. Use your enrolled passkey and retry.';
+  if(betterAuthEnabled)return 'Security verification was cancelled or could not finish. Try your passkey or a fresh authenticator code.';
   return 'Administrator verification failed. Check the Auth0 authentication logs for this sign-in, then retry.';
 }

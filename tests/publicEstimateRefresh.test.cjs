@@ -33,7 +33,7 @@ test('client refresh follows order changes, skips hidden pages, and cleans up', 
   mod.exports.usePublicEstimateRefresh('shared-token', true, estimate => updates.push(estimate));
   await mock.tick();
   assert.deepEqual(updates[0].lineItems.map(item => item.id), ['2', '1']);
-  assert.deepEqual(mock.calls, [['shared-token', { recordView: false }]]);
+  assert.deepEqual(mock.calls, [['shared-token']]);
   doc.visibilityState = 'hidden';
   await mock.tick();
   assert.equal(mock.calls.length, 1);

@@ -21,6 +21,7 @@ interface ClientViewDocPreviewProps {
     onPriceChange?: (itemId: string, unitPrice: number) => Promise<void>;
     onReorder?: (scope: string, ids: string[]) => void;
     showMissingAddressWarning?: boolean;
+    customerView?: boolean;
     deferPictures?: boolean;
     companyInfo?: {
         companyName?: string;
@@ -43,10 +44,16 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
     groups,
     selectingGroupId,
     onToggleItemInGroup,
-    companyInfo,
+    companyInfo = {
+        companyName: estimate.contractorCompany, address: estimate.contractorCompanyAddress,
+        logoUrl: estimate.contractorCompanyLogo, phone: estimate.contractorCompanyPhone,
+        website: estimate.contractorCompanyWebsite, email: estimate.contractorCompanyEmail,
+        licenses: estimate.contractorCompanyLicenses,
+    },
     onReorder,
     onPriceChange,
     onGroupPriceChange,
+    customerView = false,
     deferPictures = false,
     showMissingAddressWarning = false
 }) => {
@@ -58,9 +65,12 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
         ? client.companyPhone?.trim()
         : estimate.customerPhone;
     const pictures = settings.addImagesToEstimate ? (estimate.pictures ?? []) : [];
+    const isPriceHidden = (item: LineItem) => item.pricesRedacted
+        || groups.some(group => group.id === item.groupId && group.showPrice === false);
     const renderLineItem = (item: LineItem) => {
         if (settings.hiddenLineItems?.includes(item.id)) return null;
 
+        const showPrice = settings.showItemPrices && !isPriceHidden(item);
         const isConsolidated = (item as any).isConsolidated;
         const isSelected = selectingGroupId && item.groupId === selectingGroupId;
 
@@ -68,7 +78,7 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
             <div
                 style={{ paddingTop: settings.layout?.itemSpacing ?? 12, paddingBottom: settings.layout?.itemSpacing ?? 12 }}
                 key={item.id}
-                className={`flex items-center gap-6 py-3 border-b border-gray-100 last:border-0 transition-colors ${selectingGroupId ? 'cursor-pointer hover:bg-orange-50/50 px-4 -mx-4 rounded-lg' : ''
+                className={`flex items-center gap-2 sm:gap-6 py-3 border-b border-gray-100 last:border-0 transition-colors ${selectingGroupId ? 'cursor-pointer hover:bg-orange-50/50 px-4 -mx-4 rounded-lg' : ''
                     }`}
                 onClick={() => {
                     if (selectingGroupId && onToggleItemInGroup) {
@@ -90,18 +100,19 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                     {/* TODO: bring back line item type icon (product/labor/tool/equipment) when inventory/collections are reconnected */}
                     <div className="min-w-0 flex-1">
                         <p style={{ fontSize: settings.layout?.textSize ?? 14 }} className={`relative break-words text-sm font-medium ${isSelected ? 'text-orange-900' : 'text-gray-900'}`}><PreviewDragHandle />{item.name?.trim() || item.description}</p>
+                        {!showPrice && !isConsolidated && <p className="text-xs text-gray-500">Qty {item.quantity}</p>}
                         {item.name?.trim() && item.description?.trim() && <p className="mt-1 text-xs text-gray-500 whitespace-pre-wrap break-words">{item.description}</p>}
                     </div>
                 </div>
-                {settings.showItemPrices && (
-                    <div style={{ width: settings.layout?.priceWidth ?? 112 }} className="shrink-0 text-right">
+                {showPrice && (
+                    <div style={{ width: settings.layout?.priceWidth ?? 112 }} className="max-w-[45%] shrink-0 text-right">
                         {onPriceChange && !isConsolidated && !item.adjustmentKind && !selectingGroupId ? (
                             <PriceEditor key={item.id} item={item} onSave={onPriceChange} />
                         ) : onGroupPriceChange && isConsolidated && !selectingGroupId ? (
                             <PriceEditor key={item.id} item={item} label="Group total" onSave={(_, value) => onGroupPriceChange({ mode: 'type', category: item.description }, value)} />
                         ) : <>
                             <p className="text-sm font-semibold text-gray-900">${formatDollarAmount(item.total)}</p>
-                            {!isConsolidated && item.quantity !== 1 && <p className="text-[10px] text-gray-400">{item.quantity} @ ${formatDollarAmount(item.unitPrice)}</p>}
+                            {!isConsolidated && <p className="text-[10px] text-gray-400">{item.quantity} @ ${formatDollarAmount(item.unitPrice)}</p>}
                         </>}
                     </div>
                 )}
@@ -110,11 +121,12 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
     };
 
     const groupedItems = React.useMemo(() => {
-        const result: Record<string, LineItem[]> = {};
+        const result: Record<string, LineItem[]> = Object.create(null);
 
         if (settings.displayMode === 'list') {
             result['General'] = estimate.lineItems;
         } else if (settings.displayMode === 'byType') {
+            const redactedTypes = new Set<string>();
             const totalsByType: Record<string, number> = {};
             const itemTypes: Record<string, string> = {
                 'product': 'Materials',
@@ -127,6 +139,7 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                 if (settings.hiddenLineItems?.includes(item.id)) return;
 
                 const category = itemTypes[item.type as string] || 'Other';
+                if (isPriceHidden(item)) redactedTypes.add(category);
                 totalsByType[category] = (totalsByType[category] || 0) + (item.total || 0);
             });
 
@@ -145,14 +158,18 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                     quantity: 1,
                     unitPrice: total,
                     type: iconType,
+                    pricesRedacted: redactedTypes.has(category),
                     isConsolidated: true
                 } as any];
             });
         } else if (settings.displayMode === 'byGroup') {
             estimate.lineItems.forEach(item => {
-                const groupName = groups.find(g => g.id === item.groupId)?.name || 'General';
-                if (!result[groupName]) result[groupName] = [];
-                result[groupName].push(item);
+                const group = groups.find(g => g.id === item.groupId);
+                const name = group?.name || 'General';
+                // Preserve saved name-based order while separating duplicate names and ungrouped rows.
+                const duplicate = group && (name === 'General' || groups.find(g => g.name === name)?.id !== group.id);
+                const key = duplicate ? `${name}:${group.id}` : name;
+                (result[key] ??= []).push(item);
             });
         }
 
@@ -170,14 +187,15 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
 
     // Customer line items may be redacted; use the authoritative summary.
     const subtotal = estimate.subtotal;
-    const discountAmount = estimate.discountType === 'percentage'
+    const discountAmount = estimate.discountAmount ?? (estimate.discountType === 'percentage'
       ? subtotal * ((estimate.discount || 0) / 100)
-      : estimate.discount || 0;
+      : estimate.discount || 0);
     const tax = estimate.tax;
     const total = estimate.total;
-    const paymentSchedule = estimate.paymentSchedule;
+    const paymentsVisible = settings.showPaymentsTab !== false;
+    const paymentSchedule = paymentsVisible ? estimate.paymentSchedule : undefined;
     const scheduleEntries = paymentSchedule?.entries ?? [];
-    const recordedPayments = (estimate.payments ?? []).filter((payment) => payment.status === 'approved');
+    const recordedPayments = (paymentsVisible ? estimate.payments ?? [] : []).filter((payment) => payment.status === 'approved');
     const totalPaid = recordedPayments.reduce((sum, payment) => sum + payment.amount, 0);
     const remainingTotal = Math.max(Math.round((total - totalPaid) * 100) / 100, 0);
     const formatDate = (value?: string | null) => formatPaymentDate(value?.slice(0, 10));
@@ -189,10 +207,10 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
         <div className="w-full max-w-[800px] mx-auto">
         <div data-pdf-page="estimate" className="w-full bg-white shadow-2xl rounded-sm min-h-[1000px] flex flex-col">
             {/* Document Header */}
-            <div className="p-12 border-b-2 border-gray-100">
-                <div className="grid grid-cols-2 gap-12 items-start">
+            <div className="p-4 sm:p-12 border-b-2 border-gray-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-12 items-start [overflow-wrap:anywhere]">
                     <div>
-                        <h1 className="text-4xl font-bold text-gray-900 tracking-tight">{identity.title}</h1>
+                        <h1 className="text-2xl sm:text-4xl font-bold text-gray-900 tracking-tight">{identity.title}</h1>
                         <p className="text-gray-500 mt-1 uppercase tracking-widest text-sm">#{identity.primaryNumber}</p>
                         {estimate.estimateState === 'invoice' && estimate.estimateNumber && <p className="text-gray-400 mt-1 text-xs">Estimate reference #{estimate.estimateNumber}</p>}
                         <div className="mt-8">
@@ -202,8 +220,8 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                                 {recipientEmail && <p>{recipientEmail}</p>}
                                 {recipientPhone && <p>{formatPhoneNumber(recipientPhone)}</p>}
                             </div>
-                            <div className="mt-3 grid grid-cols-2 gap-6 text-sm text-gray-500">
-                                <div>
+                            <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,135px),1fr))] gap-6 text-sm text-gray-500">
+                                {(client || !customerView) && <div>
                                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Billing Address</p>
                                     <AddressLines
                                         address={client ? client.billingAddress : estimate.serviceAddress}
@@ -213,7 +231,7 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                                         zipCode={client ? client.billingZipCode : estimate.serviceZipCode}
                                         placeholder="Billing Address"
                                     />
-                                </div>
+                                </div>}
                                 <div>
                                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Service Address</p>
                                     <AddressLines
@@ -237,7 +255,7 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                         <p className="font-bold text-gray-900">{companyInfo?.companyName || 'Your Company Name'}</p>
                         <div className="flex items-center justify-end gap-1.5 text-sm text-gray-500">
                             <p className="whitespace-pre-line">{companyInfo?.address?.trim() || 'No Business Address'}</p>
-                            {!estimate.contractorCompanyAddressComplete && (
+                            {!customerView && !estimate.contractorCompanyAddressComplete && (
                                 <span className="group relative inline-flex">
                                     <button type="button" aria-label="Incomplete business address" aria-describedby={showMissingAddressWarning ? "missing-business-address-help" : undefined} className="rounded text-amber-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-600">
                                         <AlertCircle className="h-4 w-4" aria-hidden="true" />
@@ -276,6 +294,9 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                         <div className="mt-3 text-sm text-gray-500">
                             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Date</p>
                             <p className="font-medium text-gray-900">{formatPaymentDate((estimate.createdDate || estimate.createdAt)?.slice(0, 10), { month: 'numeric', day: 'numeric', year: 'numeric' })}</p>
+                            {estimate.estimateState !== 'invoice' && estimate.validUntil && (
+                              <p className="text-gray-500 text-xs">Valid until {formatPaymentDate(estimate.validUntil.slice(0, 10))}</p>
+                            )}
                         </div>
                         {estimate.poNumber && (
                             <div className="mt-3 text-sm text-gray-500">
@@ -288,7 +309,7 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
             </div>
 
             {/* Document Body */}
-            <div className="flex-1 p-12">
+            <div className="flex-1 p-4 sm:p-12">
       {estimate.projectDescription?.trim() && <p className="mb-6 whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-700">{estimate.projectDescription}</p>}
                 <div className="flex flex-col" style={{ gap: settings.layout?.sectionSpacing ?? 40 }}>
                     <PreviewSort ids={sectionIds} onChange={onReorder && settings.displayMode !== 'list' ? ids => onReorder(sectionScope, ids) : undefined}>
@@ -299,28 +320,32 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                         const visibleItems = items.filter(item => !settings.hiddenLineItems?.includes(item.id));
                         if (visibleItems.length === 0) return null;
 
-                        const groupTotal = calculateGroupTotal(items);
-                        const groupSettings = groups.find(g => g.name === groupName);
+                        const groupSettings = groups.find(g => g.id === visibleItems[0].groupId);
+                        const heading = settings.displayMode === 'byGroup' ? groupSettings?.name || 'General' : groupName;
+                        const savedTotal = estimate.groupTotals?.[groupSettings?.id ?? 'general'];
+                        const groupTotal = savedTotal ?? calculateGroupTotal(items);
                         // Hide group prices if explicitly disabled OR if we are in byType mode (which is consolidated)
-                        const showGroupPrice = settings.showGroupPrices && (groupSettings?.showPrice ?? true) && settings.displayMode !== 'byType';
+                        const showGroupPrice = settings.displayMode === 'byGroup' && settings.showGroupPrices
+                            && (groupSettings?.showPrice ?? true)
+                            && (savedTotal != null || !visibleItems.some(item => item.pricesRedacted));
                         const showHeader = settings.displayMode !== 'byType';
 
                         return (
-                            <PreviewSortRow key={groupName} id={groupName} label={groupName} enabled={Boolean(onReorder && settings.displayMode !== 'list')}>
+                            <PreviewSortRow key={groupName} id={groupName} label={heading} enabled={Boolean(onReorder && settings.displayMode !== 'list')}>
                             <div>
                                 {showHeader && (
-                                    <div className="flex items-center justify-between border-b-2 border-gray-900 pb-2 mb-4">
+                                    <div className="flex items-center justify-between gap-2 [overflow-wrap:anywhere] border-b-2 border-gray-900 pb-2 mb-4">
                                         <div>
-                                            <h3 className="text-base font-bold text-gray-900 uppercase tracking-wide leading-tight">{groupName}</h3>
-                                            {groupSettings?.description && (
+                                            <h3 className="text-base font-bold text-gray-900 uppercase tracking-wide leading-tight">{heading}</h3>
+                                            {settings.displayMode === 'byGroup' && groupSettings?.description && (
                                                 <p className="text-[11px] text-gray-500 font-normal normal-case mt-0.5">{groupSettings.description}</p>
                                             )}
                                         </div>
                                         {showGroupPrice && (
-                                            <div className="w-40 text-right">
+                                            <div className="max-w-[45%] shrink-0 text-right">
                                                 {onGroupPriceChange && !selectingGroupId && settings.displayMode === 'byGroup' ? <PriceEditor
                                                     key={groupSettings?.id ?? 'general'}
-                                                    item={{ id: groupSettings?.id ?? 'general', description: groupName, quantity: 1, unitPrice: groupTotal, total: groupTotal }}
+                                                    item={{ id: groupSettings?.id ?? 'general', description: heading, quantity: 1, unitPrice: groupTotal, total: groupTotal }}
                                                     label="Group total" onSave={(_, value) => onGroupPriceChange({ mode: 'group', groupId: groupSettings?.id ?? null }, value)} /> : <span className="text-base font-bold text-gray-900">${formatDollarAmount(groupTotal)}</span>}
                                             </div>
                                         )}
@@ -342,8 +367,8 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                 </div>
             </div>
 
-            {(settings.showTotal || scheduleEntries.length > 0 || recordedPayments.length > 0) && (
-                <div className="px-12 pb-6">
+            {paymentsVisible && (settings.showTotal || scheduleEntries.length > 0 || recordedPayments.length > 0) && (
+                <div className="px-4 sm:px-12 pb-6">
                     <div className="w-full max-w-sm ml-auto space-y-4 text-right">
                         {scheduleEntries.length > 0 && (
                             <section>
@@ -355,7 +380,7 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                                             <span className="text-gray-700">
                                                 {entry.dueDate && <>{formatDate(entry.dueDate)} <span className="text-gray-400">·</span> </>}
                                                 {paymentSchedule?.mode === 'percentage' ? `${entry.value}%` : `$${formatDollarAmount(scheduledAmount(entry.value))}`}
-                                                {paymentSchedule?.mode === 'percentage' && <span className="ml-2 text-gray-500">(${formatDollarAmount(scheduledAmount(entry.value))})</span>}
+                                                {settings.showTotal && paymentSchedule?.mode === 'percentage' && <span className="ml-2 text-gray-500">(${formatDollarAmount(scheduledAmount(entry.value))})</span>}
                                             </span>
                                         </div>
                                     ))}
@@ -401,7 +426,7 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
             )}
 
             {/* Document Footer / Totals */}
-            <div data-pdf-totals className="p-12 bg-gray-50 mt-auto border-t border-gray-100">
+            <div data-pdf-totals className="p-4 sm:p-12 bg-gray-50 mt-auto border-t border-gray-100">
                 <div className="w-full max-w-xs ml-auto space-y-3">
                     {settings.showSubtotal && (
                         <div className="flex justify-between text-sm">
@@ -409,10 +434,10 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
                             <span className="font-medium text-gray-900">${formatDollarAmount(subtotal)}</span>
                         </div>
                     )}
-                    {discountAmount > 0 && (
+                    {(settings.showSubtotal || settings.showTotal) && discountAmount > 0 && (
                         <div className="flex justify-between text-sm">
                             <span className="text-gray-500">
-                                Discount{estimate.discountType === 'percentage' ? ` (${estimate.discount}%)` : ''}
+                                Discount{settings.showSubtotal && estimate.discountType === 'percentage' ? ` (${estimate.discount}%)` : ''}
                             </span>
                             <span className="font-medium text-green-700">-${formatDollarAmount(discountAmount)}</span>
                         </div>
@@ -439,7 +464,7 @@ export const ClientViewDocPreview: React.FC<ClientViewDocPreviewProps> = ({
             </div>
         </div>
         {pictures.length > 0 && pictures.map((picture, index) => (
-                <section key={picture.id} data-pdf-page={index === 0 ? 'pictures' : `picture-${index + 1}`} className="estimate-pictures-page mt-6 w-full bg-white shadow-2xl rounded-sm min-h-[1000px] p-12">
+                <section key={picture.id} data-pdf-page={index === 0 ? 'pictures' : `picture-${index + 1}`} className="estimate-pictures-page mt-6 w-full bg-white shadow-2xl rounded-sm sm:min-h-[1000px] p-4 sm:p-12">
                     {index === 0 && <h1 className="text-3xl font-bold text-gray-900 tracking-tight mb-8">Pictures</h1>}
                     <figure className="break-inside-avoid">
                         <img

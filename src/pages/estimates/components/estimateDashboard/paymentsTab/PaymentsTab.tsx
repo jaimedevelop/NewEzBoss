@@ -1477,10 +1477,18 @@ const PaymentsTab: React.FC<PaymentsTabProps> = ({ estimate, onUpdate, clientUse
   const isClient = !!clientUser || !!publicReadOnly;
 
   if (isClient) {
+    const settings = estimate.clientViewSettings;
+    if (settings?.showPaymentsTab === false) return null;
+    if (estimate.estimateState !== 'invoice' && estimate.clientState !== 'accepted') {
+      return <p className="p-6 text-center text-sm text-gray-600">Payments will appear here after approval.</p>;
+    }
+    const balanceVisible = settings?.showEstimateTab !== false && settings?.showTotal !== false;
     return (
       <>
         <PaymentRecoveryPanel estimateId={estimate.id!} publicToken={publicToken} customer onUpdate={onUpdate} />
-        <ClientPaymentsView estimate={estimate} onUpdate={onUpdate} readOnly={!clientUser} publicToken={publicToken} />
+        {balanceVisible
+          ? <ClientPaymentsView estimate={estimate} onUpdate={onUpdate} readOnly={!clientUser} publicToken={publicToken} />
+          : <p className="p-6 text-center text-sm text-gray-600">Contact your contractor for the current balance.</p>}
       </>
     );
   }

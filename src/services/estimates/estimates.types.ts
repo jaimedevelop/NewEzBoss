@@ -10,6 +10,7 @@ import { PaymentSchedule } from './PaymentScheduleModal.types';
  * Line item for estimate/invoice
  */
 export interface LineItem {
+  pricesRedacted?: boolean;
   laborQuote?: import('./laborQuote').LaborQuote;
   id: string;
   name?: string;
@@ -291,6 +292,7 @@ export const isClientViewTabVisible = (
   settings: ClientViewSettings | undefined,
   tab: ClientViewTabId
 ): boolean => {
+  if (tab === 'history') return false;
   const fieldByTab: Record<ClientViewTabId, keyof ClientViewSettings> = {
     estimate: 'showEstimateTab',
     payments: 'showPaymentsTab',
@@ -359,6 +361,8 @@ export interface Estimate {
   // Calculations
   subtotal: number;
   discount: number;
+  discountAmount?: number;
+  groupTotals?: Record<string, number>;
   discountType?: 'percentage' | 'fixed';
   tax: number;
   taxRate: number;

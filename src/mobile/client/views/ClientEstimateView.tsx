@@ -1,3 +1,5 @@
+import CustomerDocument from '../../../pages/client/components/CustomerDocument';
+import { formatPaymentDate } from '../../../services/estimates/paymentDates';
 import { EzBossLoader } from '../../../mainComponents/ui/EzBossLoader';
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
@@ -7,26 +9,14 @@ import { usePublicEstimateRefresh } from '../../../hooks/usePublicEstimateRefres
 import { useCustomerEstimateVisit } from '../../../hooks/useCustomerEstimateVisit';
 import { trackEmailOpen } from '../../../services/estimates';
 import { type Estimate } from '../../../services/estimates';
-import { isClientViewTabVisible, type ClientViewSettings } from '../../../services/estimates/estimates.types';
+import { isClientViewTabVisible } from '../../../services/estimates/estimates.types';
 import MobileTabBar, { CLIENT_TABS, type ClientTab } from './MobileTabBar';
-import MobileEstimateDoc from './MobileEstimateDoc';
 import { getDocumentIdentity } from '../../../services/estimates/documentIdentity';
 import ClientActionButtons from '../../../pages/client/components/ClientActionButtons';
 import GuestCommentSection from '../../../pages/client/components/GuestCommentSection';
 import ClientWorkOrderTimeline from '../../../pages/client/components/ClientWorkOrderTimeline';
-import RevisionHistory from '../../../pages/estimates/components/estimateDashboard/historyTab/RevisionHistory';
 import PaymentsTab from '../../../pages/estimates/components/estimateDashboard/paymentsTab/PaymentsTab';
-import { PictureUploadGrid, type PictureItem } from '../../../components/common/PictureUploadGrid';
 
-const DEFAULT_CLIENT_VIEW_SETTINGS: ClientViewSettings = {
-  displayMode: 'list',
-  showItemPrices: true,
-  showGroupPrices: true,
-  showSubtotal: true,
-  showTax: true,
-  showTotal: true,
-  hiddenLineItems: []
-};
 
 const ClientEstimateView: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -87,14 +77,6 @@ const ClientEstimateView: React.FC = () => {
   const formatCurrency = (n: number) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n ?? 0);
 
-  const formatDate = (val: string | null | undefined): string => {
-    if (!val) return '—';
-    try {
-      return new Date(val).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    } catch {
-      return '—';
-    }
-  };
 
   const visibleTabs = CLIENT_TABS
     .filter((tab) => isClientViewTabVisible(estimate?.clientViewSettings, tab.id))
@@ -137,9 +119,9 @@ const ClientEstimateView: React.FC = () => {
         <div className="min-w-0">
           <p className="text-xs text-gray-400 uppercase tracking-wide font-medium">{identity.title} · {identity.primaryNumber}</p>
           {estimate.estimateState === 'invoice' && estimate.estimateNumber && <p className="text-[10px] text-gray-400">Estimate reference #{estimate.estimateNumber}</p>}
-          <p className="text-sm text-gray-500 truncate">
-            Valid until {formatDate(estimate.validUntil)}
-          </p>
+          {estimate.estimateState !== 'invoice' && estimate.validUntil && <p className="text-sm text-gray-500 truncate">
+            Valid until {formatPaymentDate(estimate.validUntil.slice(0, 10))}
+          </p>}
         </div>
         <div className="text-right flex-shrink-0 ml-3">
           {isClientViewTabVisible(estimate.clientViewSettings, 'estimate') && estimate.clientViewSettings?.showTotal !== false && <p className="text-lg font-bold text-gray-900">{formatCurrency(estimate.total)}</p>}
@@ -163,66 +145,27 @@ const ClientEstimateView: React.FC = () => {
       />
 
       <div className="flex-1 bg-gray-50">
-        {activeTab === 'estimate' && (
+        {activeTab === 'estimate' && isClientViewTabVisible(estimate.clientViewSettings, 'estimate') && (
           <div>
-            <MobileEstimateDoc
-              estimate={estimate}
-              settings={estimate.clientViewSettings || DEFAULT_CLIENT_VIEW_SETTINGS}
-              groups={estimate.groups || []}
-              companyInfo={{
-                companyName: estimate.contractorCompany,
-                address: estimate.contractorCompanyAddress,
-                logoUrl: estimate.contractorCompanyLogo,
-              }}
-            />
-            {(estimate.pictures?.length ?? 0) > 0 && (
-              <div className="border-t border-gray-100 bg-white px-4 py-4">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-700">Pictures</h3>
-                <PictureUploadGrid
-                  pictures={estimate.pictures!.map((picture): PictureItem => ({
-                    id: picture.id,
-                    file: null,
-                    url: picture.url,
-                    description: picture.description || '',
-                  }))}
-                  isEditing={false}
-                  showTitle={false}
-                  showAddButton={false}
-                  onAdd={() => undefined}
-                  onRemove={() => undefined}
-                  onUpdateDescription={() => undefined}
-                />
-              </div>
-            )}
-            {estimate.notes && (
-              <div className="px-4 py-4 bg-white border-t border-gray-100">
-                <h3 className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-2">Notes</h3>
-                <p className="text-sm text-gray-600 whitespace-pre-wrap">{estimate.notes}</p>
-              </div>
-            )}
+            <CustomerDocument key={estimate.id} estimate={estimate} reload={() => getPublicEstimate(token!)} onRefresh={setEstimate} />
             <div className="px-4 py-4">
               <ClientActionButtons estimate={estimate} onUpdate={refreshEstimate} token={token} />
             </div>
           </div>
         )}
-        {activeTab === 'payments' && (
+        {activeTab === 'payments' && isClientViewTabVisible(estimate.clientViewSettings, 'payments') && (
           <div className="p-4">
             <PaymentsTab estimate={estimate} onUpdate={refreshEstimate} publicReadOnly publicToken={token} />
           </div>
         )}
-        {activeTab === 'timeline' && (
+        {activeTab === 'timeline' && isClientViewTabVisible(estimate.clientViewSettings, 'timeline') && (
           <div className="p-4">
             <ClientWorkOrderTimeline estimateId={estimate.id} publicToken={token} />
           </div>
         )}
-        {activeTab === 'messages' && (
+        {activeTab === 'messages' && isClientViewTabVisible(estimate.clientViewSettings, 'messages') && (
           <div className="p-4">
             <GuestCommentSection estimate={estimate} token={token!} onUpdate={refreshEstimate} />
-          </div>
-        )}
-        {activeTab === 'history' && (
-          <div className="p-4">
-            <RevisionHistory estimate={estimate} />
           </div>
         )}
       </div>
