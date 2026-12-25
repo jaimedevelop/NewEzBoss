@@ -21,25 +21,23 @@ const SettingsNavigation: React.FC<SettingsNavigationProps> = ({ activeTab, onTa
   ];
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-      <nav className="space-y-2">
+    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-2">
+      <nav aria-label="Settings" className="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.id}
-                aria-selected={activeTab === tab.id}
+              aria-current={activeTab === tab.id ? 'page' : undefined}
               onClick={() => onTabChange(tab.id)}
-              className={`w-full flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-all duration-200 ${
+              className={`w-full flex gap-3 text-left items-center px-3 py-3 leading-5 text-sm font-medium rounded-lg transition-all duration-200 ${
                 activeTab === tab.id
-                  ? 'bg-orange-50 text-orange-700 border-l-4 border-orange-600'
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                  ? 'bg-orange-600 text-white shadow-sm hover:bg-orange-700'
+                  : 'text-slate-700 hover:bg-orange-50 hover:text-orange-800'
               }`}
             >
-              <Icon className={`h-5 w-5 mr-3 ${
-                activeTab === tab.id ? 'text-orange-600' : 'text-gray-400'
-              }`} />
-              {tab.name}
+              <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
+              <span>{tab.name}</span>
             </button>
           );
         })}

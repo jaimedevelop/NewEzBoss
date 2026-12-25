@@ -25,7 +25,7 @@ export default function AccountLifecycleSection() {
     try {await accountRequest(path,body);setConfirmation('');setRequestId(crypto.randomUUID());setReload(v=>v+1);}
     catch(e){setError(e instanceof Error?e.message:'Unable to submit request.');}finally{setBusy(false);}
   }
-  const button='min-h-11 rounded-lg border px-4 py-2 disabled:opacity-50';
+  const button='btn-primary';
   return <section className="space-y-5 rounded-xl border bg-white p-4 sm:p-6" aria-busy={busy}>
     <h3 className="text-lg font-semibold">Account requests and terms</h3>
     {error&&<p role="alert">{error}</p>}
@@ -43,6 +43,6 @@ export default function AccountLifecycleSection() {
     <label className="block">Type REQUEST DELETION to submit for review
       <input className="mt-2 block w-full rounded-lg border p-3" value={confirmation} onChange={e=>setConfirmation(e.target.value)} autoComplete="off" />
     </label>
-    <button className={button} disabled={busy||!data||confirmation!=='REQUEST DELETION'} onClick={()=>void action('deletion-requests',{requestId,confirmation})}>Submit for review</button>
+    <button className="settings-danger" disabled={busy||!data||confirmation!=='REQUEST DELETION'} onClick={()=>void action('deletion-requests',{requestId,confirmation})}>Submit for review</button>
   </section>;
 }
