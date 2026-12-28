@@ -41,7 +41,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const drawerPlayback = useRef<HTMLAnchorElement | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const location = useLocation();
-  const { isSuperuser, currentUser, signOut, canAccessPage, canPerform, accountKind, memberships, membershipId, selectCompany, refreshPermissions } = useAuthContext();
+  const { isSuperuser, currentUser, signOut, canAccessPage, canPerform, accountKind, employeeEnabledPages, memberships, membershipId, selectCompany, refreshPermissions } = useAuthContext();
   useEffect(() => { clearReportDiagnostics(); }, [currentUser?.uid, membershipId]);
   const activeMemberships = memberships.filter(m => m.isActive && m.companyIsActive && (m.kind === 'owner' || m.employeeIsActive));
 
@@ -98,7 +98,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigation = [
     { name: 'Attendance', href: '/attendance', icon: ClipboardList, key: 'attendance' },
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, key: 'dashboard' },
-    { name: 'Leads', href: '/leads', icon: UsersRound, key: 'estimates' },
+    { name: 'Leads', href: '/leads', icon: UsersRound, key: 'leads' },
     { name: 'Estimates', href: '/estimates', icon: EstimateWritingIcon, key: 'estimates' },
     { name: 'Projects', href: '/projects', icon: FolderOpen, key: 'projects' },
     { name: 'Inventory', href: '/inventory', icon: InventoryPackingIcon, key: 'inventory' },
@@ -116,7 +116,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     { name: 'Database Management', href: '/database-management', icon: Database, key: 'database-management' },
   ].filter((item) => item.key === 'attendance' ? canAccessPage('attendance') && ((accountKind === 'employee' && canPerform('own:attendance')) || canPerform('read:employees')) : item.key === 'reports' ? isSuperuser : item.key === 'browser'
     ? activeMemberships.some(m => m.id === membershipId)
-    : item.href === '/leads' ? canAccessPage('estimates') && canPerform('read:estimates')
+    : item.key === 'leads' ? canAccessPage('leads') && canPerform('read:leads') && (accountKind !== 'employee' || employeeEnabledPages.includes('leads'))
     : item.key === 'claims' ? canAccessPage('claims') && canPerform('read:estimates')
     : item.key === 'estimate-requests'
       ? canAccessPage('estimate-requests') && canPerform('read:estimate-requests')

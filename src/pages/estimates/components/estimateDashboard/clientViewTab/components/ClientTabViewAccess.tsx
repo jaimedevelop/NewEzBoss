@@ -14,7 +14,6 @@ const TAB_OPTIONS: { id: ClientViewTabId; label: string; field: keyof ClientView
   { id: 'payments', label: 'Payments', field: 'showPaymentsTab' },
   { id: 'timeline', label: 'Timeline', field: 'showTimelineTab' },
   { id: 'messages', label: 'Messages', field: 'showMessagesTab' },
-  { id: 'history', label: 'History', field: 'showHistoryTab' },
 ];
 
 export const ClientTabViewAccess: React.FC<ClientTabViewAccessProps> = ({ settings, onChange, locked }) => (

@@ -1,14 +1,13 @@
 import React from 'react';
-import { FileText, CreditCard, Calendar, MessageCircle, History } from 'lucide-react';
+import { FileText, CreditCard, Calendar, MessageCircle } from 'lucide-react';
 
-export type ClientTab = 'estimate' | 'payments' | 'timeline' | 'messages' | 'history';
+export type ClientTab = 'estimate' | 'payments' | 'timeline' | 'messages';
 
 export const CLIENT_TABS: { id: ClientTab; label: string; icon: React.ReactNode }[] = [
   { id: 'estimate', label: 'Estimate', icon: <FileText className="w-5 h-5" /> },
   { id: 'payments', label: 'Payments', icon: <CreditCard className="w-5 h-5" /> },
   { id: 'timeline', label: 'Timeline', icon: <Calendar className="w-5 h-5" /> },
   { id: 'messages', label: 'Messages', icon: <MessageCircle className="w-5 h-5" /> },
-  { id: 'history', label: 'History', icon: <History className="w-5 h-5" /> },
 ];
 
 interface MobileTabBarProps {

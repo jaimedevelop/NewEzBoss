@@ -1,3 +1,5 @@
+import CustomerDocument from '../../../pages/client/components/CustomerDocument';
+import { formatPaymentDate } from '../../../services/estimates/paymentDates';
 import { useCustomerEstimateVisit } from '../../../hooks/useCustomerEstimateVisit';
 import { usePublicEstimateRefresh } from '../../../hooks/usePublicEstimateRefresh';
 import { EzBossLoader } from '../../../mainComponents/ui/EzBossLoader';
@@ -12,26 +14,15 @@ import {
   type ClientUser
 } from '../../../services/clients/client.auth';
 import { type Estimate } from '../../../services/estimates';
-import type { ClientViewSettings } from '../../../services/estimates/estimates.types';
+import { isClientViewTabVisible } from '../../../services/estimates/estimates.types';
 import ClientLayout from './ClientLayout';
 import MobileTabBar, { CLIENT_TABS, type ClientTab } from './MobileTabBar';
-import MobileEstimateDoc from './MobileEstimateDoc';
 import ClientActionButtons from '../../../pages/client/components/ClientActionButtons';
 import ClientCommentSection from '../../../pages/client/components/ClientCommentSection';
 import ClientWorkOrderTimeline from '../../../pages/client/components/ClientWorkOrderTimeline';
-import RevisionHistory from '../../../pages/estimates/components/estimateDashboard/historyTab/RevisionHistory';
 import PaymentsTab from '../../../pages/estimates/components/estimateDashboard/paymentsTab/PaymentsTab';
 import { getDocumentIdentity } from '../../../services/estimates/documentIdentity';
 
-const DEFAULT_CLIENT_VIEW_SETTINGS: ClientViewSettings = {
-  displayMode: 'list',
-  showItemPrices: true,
-  showGroupPrices: true,
-  showSubtotal: true,
-  showTax: true,
-  showTotal: true,
-  hiddenLineItems: []
-};
 
 const ClientDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -95,17 +86,16 @@ const ClientDashboard: React.FC = () => {
     }
   };
 
-  const formatCurrency = (n: number) =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n ?? 0);
+  const visibleTotal = (document: Estimate) =>
+    !isClientViewTabVisible(document.clientViewSettings, 'estimate') || document.clientViewSettings?.showTotal === false
+      ? ''
+      : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(document.total ?? 0);
 
-  const formatDate = (val: string | null | undefined): string => {
-    if (!val) return '—';
-    try {
-      return new Date(val).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    } catch {
-      return '—';
-    }
-  };
+  useEffect(() => {
+    if (!activeEstimate || isClientViewTabVisible(activeEstimate.clientViewSettings, activeTab)) return;
+    const first = CLIENT_TABS.find(tab => isClientViewTabVisible(activeEstimate.clientViewSettings, tab.id));
+    if (first) setActiveTab(first.id);
+  }, [activeEstimate, activeTab]);
 
   if (loading) {
     return (
@@ -150,7 +140,7 @@ const ClientDashboard: React.FC = () => {
               {activeEstimate ? `${getDocumentIdentity(activeEstimate).title}: ${getDocumentIdentity(activeEstimate).primaryNumber}` : 'Select Estimate'}
             </span>
             <span className="text-gray-400 text-xs">
-              {activeEstimate ? formatCurrency(activeEstimate.total) : ''}
+              {activeEstimate ? visibleTotal(activeEstimate) : ''}
             </span>
             <ChevronDown className="w-4 h-4 text-gray-400 ml-auto flex-shrink-0" />
           </button>
@@ -170,7 +160,7 @@ const ClientDashboard: React.FC = () => {
                   className="w-full text-left px-4 py-3 active:bg-gray-50 flex items-center justify-between text-sm"
                 >
                   <span className="font-medium text-gray-800">{getDocumentIdentity(est).title}: {getDocumentIdentity(est).primaryNumber}</span>
-                  <span className="text-gray-400">{formatCurrency(est.total)}</span>
+                  <span className="text-gray-400">{visibleTotal(est)}</span>
                 </button>
               ))}
             </div>
@@ -184,12 +174,12 @@ const ClientDashboard: React.FC = () => {
             <div className="min-w-0">
               <p className="text-xs text-gray-400 uppercase">{getDocumentIdentity(activeEstimate).title}: {getDocumentIdentity(activeEstimate).primaryNumber}</p>
               {activeEstimate.estimateState === 'invoice' && activeEstimate.estimateNumber && <p className="text-[10px] text-gray-400">Estimate reference #{activeEstimate.estimateNumber}</p>}
-              <p className="text-sm text-gray-500 truncate">
-                Valid until {formatDate(activeEstimate.validUntil)}
-              </p>
+              {activeEstimate.estimateState !== 'invoice' && activeEstimate.validUntil && <p className="text-sm text-gray-500 truncate">
+                Valid until {formatPaymentDate(activeEstimate.validUntil.slice(0, 10))}
+              </p>}
             </div>
             <div className="text-right flex-shrink-0 ml-3">
-              <p className="text-lg font-bold text-gray-900">{formatCurrency(activeEstimate.total)}</p>
+              <p className="text-lg font-bold text-gray-900">{visibleTotal(activeEstimate)}</p>
               {activeEstimate.clientState && ['accepted', 'denied', 'on-hold', 'expired'].includes(activeEstimate.clientState) && (
                 <span className={`inline-block text-[10px] px-2 py-0.5 rounded-full font-medium capitalize ${
                   activeEstimate.clientState === 'accepted' ? 'bg-green-100 text-green-700' :
@@ -206,55 +196,35 @@ const ClientDashboard: React.FC = () => {
           <MobileTabBar
             activeTab={activeTab}
             onChange={setActiveTab}
-            tabs={CLIENT_TABS.map((tab) => tab.id === 'estimate' && activeEstimate.estimateState === 'invoice' ? { ...tab, label: 'Invoice' } : tab)}
+            tabs={CLIENT_TABS.filter(tab => isClientViewTabVisible(activeEstimate.clientViewSettings, tab.id)).map((tab) => tab.id === 'estimate' && activeEstimate.estimateState === 'invoice' ? { ...tab, label: 'Invoice' } : tab)}
           />
 
           <div className="flex-1 bg-gray-50">
-            {activeTab === 'estimate' && (
+            {activeTab === 'estimate' && isClientViewTabVisible(activeEstimate.clientViewSettings, 'estimate') && (
               <div>
-                <MobileEstimateDoc
-                  estimate={activeEstimate}
-                  settings={activeEstimate.clientViewSettings || DEFAULT_CLIENT_VIEW_SETTINGS}
-                  groups={activeEstimate.groups || []}
-                  companyInfo={{
-                    companyName: activeEstimate.contractorCompany,
-                    address: activeEstimate.contractorCompanyAddress,
-                    logoUrl: activeEstimate.contractorCompanyLogo,
-                  }}
-                />
-                {activeEstimate.notes && (
-                  <div className="px-4 py-4 bg-white border-t border-gray-100">
-                    <h3 className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-2">Notes</h3>
-                    <p className="text-sm text-gray-600 whitespace-pre-wrap">{activeEstimate.notes}</p>
-                  </div>
-                )}
+                <CustomerDocument key={activeEstimate.id} estimate={activeEstimate} reload={() => getClientEstimate(activeEstimate.id)} onRefresh={setActiveEstimate} />
                 <div className="px-4 py-4">
                   <ClientActionButtons estimate={activeEstimate} onUpdate={refreshActiveEstimate} />
                 </div>
               </div>
             )}
-            {activeTab === 'payments' && (
+            {activeTab === 'payments' && isClientViewTabVisible(activeEstimate.clientViewSettings, 'payments') && (
               <div className="p-4">
                 <PaymentsTab estimate={activeEstimate} onUpdate={refreshActiveEstimate} clientUser={clientUser} />
               </div>
             )}
-            {activeTab === 'timeline' && (
+            {activeTab === 'timeline' && isClientViewTabVisible(activeEstimate.clientViewSettings, 'timeline') && (
               <div className="p-4">
                 <ClientWorkOrderTimeline estimateId={activeEstimate.id} />
               </div>
             )}
-            {activeTab === 'messages' && (
+            {activeTab === 'messages' && isClientViewTabVisible(activeEstimate.clientViewSettings, 'messages') && (
               <div className="p-4">
                 <ClientCommentSection
                   estimate={activeEstimate}
                   clientUser={clientUser}
                   onUpdate={refreshActiveEstimate}
                 />
-              </div>
-            )}
-            {activeTab === 'history' && (
-              <div className="p-4">
-                <RevisionHistory estimate={activeEstimate} />
               </div>
             )}
           </div>

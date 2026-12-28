@@ -66,14 +66,14 @@ const Settings: React.FC = () => {
         Icon={SettingsIcon}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+      <div className="settings-view grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)] items-start gap-5 lg:gap-7">
         {/* Navigation Sidebar */}
-        <div className="lg:col-span-1">
+        <div className="min-w-0">
           <SettingsNavigation activeTab={activeTab} onTabChange={setActiveTab} />
         </div>
 
         {/* Content Area */}
-        <div className="lg:col-span-3">
+        <div className="min-w-0 settings-content">
           {renderTabContent()}
         </div>
       </div>

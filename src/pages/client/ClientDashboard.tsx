@@ -1,9 +1,11 @@
+import CustomerDocument from './components/CustomerDocument';
+import { formatPaymentDate } from '../../services/estimates/paymentDates';
 import { useCustomerEstimateVisit } from '../../hooks/useCustomerEstimateVisit';
 import { usePublicEstimateRefresh } from '../../hooks/usePublicEstimateRefresh';
 import { EzBossLoader } from '../../mainComponents/ui/EzBossLoader';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, CreditCard, Calendar, MessageCircle, History, ChevronDown } from 'lucide-react';
+import { FileText, CreditCard, Calendar, MessageCircle, ChevronDown } from 'lucide-react';
 import {
   getClientUserByUid,
   getClientEstimates,
@@ -12,41 +14,22 @@ import {
   type ClientUser
 } from '../../services/clients/client.auth';
 import { type Estimate } from '../../services/estimates';
-import { isClientViewTabVisible, type ClientViewSettings } from '../../services/estimates/estimates.types';
+import { isClientViewTabVisible } from '../../services/estimates/estimates.types';
 import ClientLayout from './ClientLayout';
 import ClientActionButtons from './components/ClientActionButtons';
 import ClientCommentSection from './components/ClientCommentSection';
 import ClientWorkOrderTimeline from './components/ClientWorkOrderTimeline';
-import RevisionHistory from '../estimates/components/estimateDashboard/historyTab/RevisionHistory';
 import PaymentsTab from '../estimates/components/estimateDashboard/paymentsTab/PaymentsTab';
-import { ClientViewDocPreview } from '../estimates/components/estimateDashboard/clientViewTab/components';
-import { PictureUploadGrid, type PictureItem } from '../../components/common/PictureUploadGrid';
 import { getDocumentIdentity } from '../../services/estimates/documentIdentity';
 
-const DEFAULT_CLIENT_VIEW_SETTINGS: ClientViewSettings = {
-  displayMode: 'list',
-  showItemPrices: true,
-  showGroupPrices: true,
-  showSubtotal: true,
-  showTax: true,
-  showTotal: true,
-  hiddenLineItems: [],
-  showEstimateTab: true,
-  showPaymentsTab: true,
-  showTimelineTab: true,
-  showMessagesTab: false,
-  showHistoryTab: false,
-  addImagesToEstimate: false,
-};
 
-type Tab = 'estimate' | 'payments' | 'timeline' | 'messages' | 'history';
+type Tab = 'estimate' | 'payments' | 'timeline' | 'messages';
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'estimate', label: 'Estimate', icon: <FileText className="w-4 h-4" /> },
   { id: 'payments', label: 'Payments', icon: <CreditCard className="w-4 h-4" /> },
   { id: 'timeline', label: 'Timeline', icon: <Calendar className="w-4 h-4" /> },
   { id: 'messages', label: 'Messages', icon: <MessageCircle className="w-4 h-4" /> },
-  { id: 'history', label: 'History', icon: <History className="w-4 h-4" /> },
 ];
 
 const ClientDashboard: React.FC = () => {
@@ -122,7 +105,6 @@ const ClientDashboard: React.FC = () => {
     setShowEstimatePicker(false);
   };
 
-  const hasApprovedEstimate = activeEstimate?.clientState === 'accepted';
   const visibleTabs = activeEstimate
     ? TABS.filter((tab) => isClientViewTabVisible(activeEstimate.clientViewSettings, tab.id)).map((tab) =>
         tab.id === 'estimate' && activeEstimate.estimateState === 'invoice' ? { ...tab, label: 'Invoice' } : tab
@@ -145,18 +127,10 @@ const ClientDashboard: React.FC = () => {
     }
   };
 
-const formatCurrency = (n: number) =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n ?? 0);
-
-  const formatDate = (val: string | null | undefined): string => {
-    if (!val) return '—';
-    try {
-      const d = new Date(val);
-      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    } catch {
-      return '—';
-    }
-  };
+  const visibleTotal = (document: Estimate) =>
+    !isClientViewTabVisible(document.clientViewSettings, 'estimate') || document.clientViewSettings?.showTotal === false
+      ? ''
+      : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(document.total ?? 0);
 
   if (loading) {
     return (
@@ -204,7 +178,7 @@ const formatCurrency = (n: number) =>
                 {activeEstimate ? `${getDocumentIdentity(activeEstimate).title}: ${getDocumentIdentity(activeEstimate).primaryNumber}` : 'Select Estimate'}
               </span>
               <span className="text-gray-400 text-xs ml-1">
-                {activeEstimate ? formatCurrency(activeEstimate.total) : ''}
+                {activeEstimate ? visibleTotal(activeEstimate) : ''}
               </span>
               <ChevronDown className="w-4 h-4 text-gray-400 ml-auto" />
             </button>
@@ -217,7 +191,7 @@ const formatCurrency = (n: number) =>
                     className="w-full text-left px-4 py-2.5 hover:bg-gray-50 flex items-center justify-between text-sm"
                   >
                     <span className="font-medium text-gray-800">{getDocumentIdentity(est).title}: {getDocumentIdentity(est).primaryNumber}</span>
-                    <span className="text-gray-400">{formatCurrency(est.total)}</span>
+                    <span className="text-gray-400">{visibleTotal(est)}</span>
                   </button>
                 ))}
               </div>
@@ -234,13 +208,13 @@ const formatCurrency = (n: number) =>
                   <p className="text-xs text-gray-400 uppercase tracking-wide font-medium mb-0.5">{getDocumentIdentity(activeEstimate).title}</p>
                   <h1 className="text-xl font-bold text-gray-900">{getDocumentIdentity(activeEstimate).primaryNumber}</h1>
                   {activeEstimate.estimateState === 'invoice' && activeEstimate.estimateNumber && <p className="text-xs text-gray-400">Estimate reference #{activeEstimate.estimateNumber}</p>}
-                  <p className="text-sm text-gray-500 mt-0.5">
-                    Valid until {formatDate(activeEstimate.validUntil)}
-                  </p>
+                  {activeEstimate.estimateState !== 'invoice' && activeEstimate.validUntil && <p className="text-sm text-gray-500 mt-0.5">
+                    Valid until {formatPaymentDate(activeEstimate.validUntil.slice(0, 10))}
+                  </p>}
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-gray-400 uppercase tracking-wide font-medium mb-0.5">Total</p>
-                  <p className="text-2xl font-bold text-gray-900">{formatCurrency(activeEstimate.total)}</p>
+                  <p className="text-2xl font-bold text-gray-900">{visibleTotal(activeEstimate)}</p>
                   {activeEstimate.clientState && ['accepted', 'denied', 'on-hold', 'expired'].includes(activeEstimate.clientState) && (
                     <span className={`inline-block mt-1 text-xs px-2.5 py-1 rounded-full font-medium ${
                       activeEstimate.clientState === 'accepted' ? 'bg-green-100 text-green-700' :
@@ -275,43 +249,24 @@ const formatCurrency = (n: number) =>
               </div>
 
               <div className="p-5">
-                {activeTab === 'estimate' && (
-                  <EstimateDetailView estimate={activeEstimate} clientUser={clientUser} onUpdate={refreshActiveEstimate} />
+                {activeTab === 'estimate' && isClientViewTabVisible(activeEstimate.clientViewSettings, 'estimate') && (
+                  <div className="space-y-6">
+                    <CustomerDocument key={activeEstimate.id} estimate={activeEstimate} reload={() => getClientEstimate(activeEstimate.id)} onRefresh={setActiveEstimate} />
+                    <ClientActionButtons estimate={activeEstimate} onUpdate={refreshActiveEstimate} />
+                  </div>
                 )}
-                {activeTab === 'payments' && (
-                  hasApprovedEstimate ? (
-                    <PaymentsTab estimate={activeEstimate} onUpdate={refreshActiveEstimate} clientUser={clientUser} />
-                  ) : (
-                    <div className="rounded-lg border border-gray-200 bg-white">
-                      <div className="border-b border-gray-200 p-6">
-                        <div className="flex items-center gap-2">
-                          <CreditCard className="h-5 w-5 text-orange-600" />
-                          <h2 className="text-lg font-semibold text-gray-900">Estimate Payments</h2>
-                        </div>
-                        <p className="mt-1 text-sm text-gray-500">Pay for the job once it has been completed</p>
-                      </div>
-                      <div className="p-6">
-                        <div className="py-10 text-center">
-                          <CreditCard className="mx-auto mb-3 h-10 w-10 text-gray-300" />
-                          <p className="text-sm font-medium text-gray-700">Payments will appear here</p>
-                          <p className="mt-1 text-sm text-gray-500">Client has not approved job yet</p>
-                        </div>
-                      </div>
-                    </div>
-                  )
+                {activeTab === 'payments' && isClientViewTabVisible(activeEstimate.clientViewSettings, 'payments') && (
+                  <PaymentsTab estimate={activeEstimate} onUpdate={refreshActiveEstimate} clientUser={clientUser} />
                 )}
-                {activeTab === 'timeline' && (
+                {activeTab === 'timeline' && isClientViewTabVisible(activeEstimate.clientViewSettings, 'timeline') && (
                   <ClientWorkOrderTimeline estimateId={activeEstimate.id} plain />
                 )}
-                {activeTab === 'messages' && (
+                {activeTab === 'messages' && isClientViewTabVisible(activeEstimate.clientViewSettings, 'messages') && (
                   <ClientCommentSection
                     estimate={activeEstimate}
                     clientUser={clientUser}
                     onUpdate={refreshActiveEstimate}
                   />
-                )}
-                {activeTab === 'history' && (
-                  <RevisionHistory estimate={activeEstimate} plain />
                 )}
               </div>
             </div>
@@ -323,64 +278,5 @@ const formatCurrency = (n: number) =>
 };
 
 // ─── Inline Estimate Detail View ─────────────────────────────────────────────
-
-interface EstimateDetailViewProps {
-  estimate: Estimate & { id: string };
-  clientUser: ClientUser;
-  onUpdate: () => void;
-}
-
-const EstimateDetailView: React.FC<EstimateDetailViewProps> = ({ estimate, onUpdate }) => {
-  return (
-    <div className="space-y-6">
-      {/* Estimate document preview */}
-      <div className="rounded-2xl overflow-hidden border border-gray-100 shadow-sm">
-        <ClientViewDocPreview
-          estimate={estimate}
-          settings={estimate.clientViewSettings || DEFAULT_CLIENT_VIEW_SETTINGS}
-          groups={estimate.groups || []}
-          companyInfo={{
-            companyName: estimate.contractorCompany,
-            address: estimate.contractorCompanyAddress,
-            logoUrl: estimate.contractorCompanyLogo,
-          }}
-        />
-      </div>
-
-      {(estimate.pictures?.length ?? 0) > 0 && (
-        <div>
-          <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-700">Pictures</h3>
-          <PictureUploadGrid
-            pictures={estimate.pictures!.map((picture): PictureItem => ({
-              id: picture.id,
-              file: null,
-              url: picture.url,
-              description: picture.description || '',
-            }))}
-            isEditing={false}
-            showTitle={false}
-            showAddButton={false}
-            onAdd={() => undefined}
-            onRemove={() => undefined}
-            onUpdateDescription={() => undefined}
-          />
-        </div>
-      )}
-
-      {/* Notes */}
-      {estimate.notes && (
-        <div>
-          <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-2">Notes</h3>
-          <p className="text-sm text-gray-600 bg-gray-50 rounded-xl px-4 py-3 whitespace-pre-wrap">
-            {estimate.notes}
-          </p>
-        </div>
-      )}
-
-      {/* Decision buttons */}
-      <ClientActionButtons estimate={estimate} onUpdate={onUpdate} />
-    </div>
-  );
-};
 
 export default ClientDashboard;

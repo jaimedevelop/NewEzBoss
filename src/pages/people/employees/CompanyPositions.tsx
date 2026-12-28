@@ -136,6 +136,7 @@ const workspacePageDetails: Record<string, { label: string; requirement?: string
   attendance: { label: 'Attendance', requirement: 'Requires Work Orders clock-in access or Employees viewing access.' },
   claims: { label: 'Claims', requirement: 'Requires Estimates viewing access.' },
   'point-of-sale': { label: 'Point of Sale', requirement: 'Requires Estimates access to view sales and record payments.' },
+  leads: { label: 'Leads' },
   'estimate-requests': { label: 'Client Requests' },
 };
 

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "EZBoss Supplier Import",
+  "version": "1.1.6",
+  "action": {"default_title":"Send to EZBoss", "default_popup":"popup.html"},
+  "permissions": ["storage", "scripting", "activeTab"],
+  "host_permissions": ["https://alpha.ezboss.pro/*"],
+  "background": {"service_worker":"worker.js"},
+  "content_scripts":[
+    {"matches":["https://alpha.ezboss.pro/*"],"js":["alpha.js"]},
+    {"matches":["http://localhost/*","http://127.0.0.1/*"],"js":["bridge.js"]}
+  ]
+}

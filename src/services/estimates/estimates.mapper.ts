@@ -170,6 +170,8 @@ export interface ApiEstimateRow {
   collectionId?: string | null;
   subtotal: number | string;
   discount: number | string;
+  discountAmount?: number;
+  groupTotals?: Record<string, number>;
   discountType?: string | null;
   tax: number | string;
   taxRate: number | string;
@@ -267,6 +269,7 @@ export const apiLineItemToLineItem = (row: ApiLineItemRow): LineItem => ({
   name: row.name ?? "",
   description: row.description ?? "",
   quantity: num(row.quantity, 1),
+  pricesRedacted: row.unitPrice == null || row.total == null,
   unitPrice: num(row.unitPrice, 0),
   total: num(row.total, 0),
   laborQuote: row.laborQuote ?? undefined,
@@ -408,6 +411,8 @@ export const apiRowToEstimate = (row: ApiEstimateRow): EstimateWithId => {
     collectionId: row.collectionId ?? undefined,
     subtotal: num(row.subtotal),
     discount: num(row.discount),
+    discountAmount: row.discountAmount,
+    groupTotals: row.groupTotals,
     discountType: (row.discountType as Estimate['discountType']) ?? undefined,
     tax: num(row.tax),
     taxRate: num(row.taxRate),

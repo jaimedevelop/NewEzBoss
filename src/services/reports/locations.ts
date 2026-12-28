@@ -3,6 +3,7 @@ export const routeLocations: Record<string, string> = {
     "dashboard": "Dashboard",
     "browser": "Browser",
     "browser/company/:slug": "Browser \u2192 Company Details",
+    "leads": "Leads",
     "estimate-requests": "Client Requests",
     "projects": "Projects",
     "projects/new": "Projects \u2192 Creation",

@@ -69,8 +69,8 @@ export const DisplaySettings: React.FC<DisplaySettingsProps> = ({ settings, onCh
                 <h3 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-4">Visibility Settings</h3>
                 <div className="space-y-4">
                     {[
-                        { key: 'showItemPrices', label: 'Item Prices', desc: 'Individual unit/total prices' },
-                        { key: 'showGroupPrices', label: 'Group Prices', desc: 'Subtotals for groups' },
+                        { key: 'showItemPrices', label: 'Item Prices', desc: 'Unit and line prices except in explicitly hidden groups' },
+                        { key: 'showGroupPrices', label: 'Group Prices', desc: 'Custom group subtotals, independent of item prices' },
                         { key: 'showSubtotal', label: 'Subtotal', desc: 'Total before tax' },
                         { key: 'showTax', label: 'Tax', desc: 'Tax amount' },
                         { key: 'showTotal', label: 'Grand Total', desc: 'Final amount' },

@@ -165,11 +165,15 @@ const NotificationsSection: React.FC = () => {
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-6">Quick Actions</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <button className="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-left">
+          <button onClick={() => setNotifications(prev => ({...prev, email: Object.fromEntries(
+            Object.keys(prev.email).map(key => [key, true])
+          ) as typeof prev.email}))} className="p-4 border border-orange-300 rounded-lg bg-orange-50 hover:bg-orange-100 transition-colors text-left">
             <h4 className="font-medium text-gray-900 mb-1">Enable All Email Notifications</h4>
             <p className="text-sm text-gray-500">Turn on all email notifications at once</p>
           </button>
-          <button className="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-left">
+          <button onClick={() => setNotifications(prev => ({...prev, push: Object.fromEntries(
+            Object.keys(prev.push).map(key => [key, false])
+          ) as typeof prev.push}))} className="p-4 border border-orange-300 rounded-lg bg-orange-50 hover:bg-orange-100 transition-colors text-left">
             <h4 className="font-medium text-gray-900 mb-1">Disable All Push Notifications</h4>
             <p className="text-sm text-gray-500">Turn off all push notifications</p>
           </button>
