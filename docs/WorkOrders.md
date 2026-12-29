@@ -99,3 +99,39 @@ Stop → Check saved state → Resume once
 6. ezboss-api/src/services/workOrderCreation.ts
 7. ezboss-api/src/services/generateFromEstimate.ts
 8. ezboss-api/src/services/workOrderLifecycle.ts
+
+## 11. Code problems found during review
+
+These findings come from reading NewEzBoss and ezboss-api. The checks below are proposed tests for a test environment. No fixes or live tests were performed.
+
+### 1. A work order with no tasks cannot reach Review
+
+The manual creation screen allows a document without labor. If no confirmed tasks result, approval requires at least one completed task and the order stays open.
+
+- **Check** — Create a materials-only order with no manual lines. Mark the materials ready and check whether the manager can finish the job.
+- **Suggested fix** — Warn before creation and offer a way to add a real task. If materials-only orders are valid, define a separate completion rule for them.
+- **Source** — `NewEzBoss/src/pages/workOrders/components/ManualWorkOrderModal.tsx` and `ezboss-api/src/services/workOrderApprovals.ts:5`.
+
+### 2. Retrying a purchase can create a work order
+
+The purchasing retry calls `generateFromEstimate`, which creates or retrieves a work order before processing shortages. An approved estimate without a WO can gain both a WO and an initial draft PO during a purchasing retry.
+
+- **Check** — Start with an approved estimate that has no WO. Retry purchase generation and compare the WO and PO lists before and after.
+- **Suggested fix** — Route purchasing-only retries through `generateProcurementForEstimate`. Test that retries preserve the WO count and avoid duplicate purchases.
+- **Source** — `ezboss-api/src/routes/purchaseOrders.ts:581–590` and `ezboss-api/src/services/generateFromEstimate.ts:124–132,217`.
+
+### 3. A revision request can reopen a completed job
+
+The revision handler checks for current approval and completed tasks but lacks a closed-status check. Completion retains the approval, so a revision can reopen tasks after inventory has been deducted.
+
+- **Check** — Complete an approved test job. Request revisions for one finished task using the current version. Inspect status, approval history and inventory before and after.
+- **Suggested fix** — Reject revisions on closed jobs in the API and disable the action in the dashboard. If reopening is intended, define how stock is reconciled and test that closing again cannot deduct it twice.
+- **Source** — `ezboss-api/src/routes/workOrders.ts:185–193,237–243,248–271`.
+
+### 4. A failed estimate refresh can leave old work instructions on screen
+
+When synchronization fails, the dashboard fetches the saved WO without warning the user that recent estimate changes may be missing.
+
+- **Check** — Change an estimate, simulate a failed sync while allowing the saved WO to load, and compare the displayed tasks with the revised estimate.
+- **Suggested fix** — Show a visible warning and a retry button. Keep the warning until the latest scope is verified.
+- **Source** — `NewEzBoss/src/pages/workOrders/components/WorkOrderDashboard.tsx:137–139`.
