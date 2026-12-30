@@ -23,7 +23,10 @@ export interface Role {
   updatedAt: string;
 }
 
+export type PermissionOverrides = Partial<Record<'pages' | 'features', Record<string, boolean>>>;
+
 export interface AccessControlUser {
+  permissionOverrides?: PermissionOverrides;
   id: number;
   auth0Id: string | null;
   email: string;

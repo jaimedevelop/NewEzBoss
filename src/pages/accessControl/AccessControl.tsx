@@ -164,9 +164,11 @@ const AccessControlContent = ({ data }: { data: AccessControlData }) => {
             {editingUser && (
               <EditUserModal
                 user={editingUser}
+                pages={pages}
+                features={features}
                 roles={roles}
                 onClose={() => setEditingUser(null)}
-                onSave={(roleId) => changeUserRole(editingUser.id, roleId).then(() => undefined)}
+                onSave={(roleId, overrides) => changeUserRole(editingUser.id, roleId, overrides).then(() => undefined)}
                 onDelete={() => removeUser(editingUser.id)}
               />
             )}

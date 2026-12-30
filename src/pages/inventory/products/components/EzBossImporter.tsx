@@ -204,6 +204,7 @@ const EzBossImporter: React.FC<EzBossImporterProps> = ({
 const styles: { [key: string]: React.CSSProperties } = {
   overlay: {
     position: 'fixed',
+    margin: 0,
     top: 0,
     left: 0,
     right: 0,

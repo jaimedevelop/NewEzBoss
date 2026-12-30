@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Tailwind space-x/y sibling selectors otherwise shrink viewport overlays. */
+.fixed.inset-0 {
+  margin: 0 !important;
+}
+
 /* Editable rows use explicit grid columns rather than anonymous table cells.
    Extension hosts cannot change the column sizing or auto-placement of inputs. */
 .line-items-table {

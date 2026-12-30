@@ -24,6 +24,7 @@ test('profile actions support hover, keyboard and touch', async () => {
         export const clearAccountBrowserData=()=>{};
         export const setCookieSignOutBarrier=()=>{};
         export const authRequest=async (_,body)=>{
+          if(body.action==='list') window.listCalls=(window.listCalls||0)+1;
           if(body.action==='list')return ['One','Two'].map(id=>({id,email:id==='Two'?'Two.very.long.account.address@example.com':'One@x.io'}));
           window.result=body.action==='remove' ? 'remove:'+ (body.id || 'active') : body.id || body.action;
           return new Promise(()=>{});
@@ -48,6 +49,7 @@ test('profile actions support hover, keyboard and touch', async () => {
       const company = page.getByText('Company');
       await company.waitFor();
       const row = company.locator('../..');
+      await page.waitForFunction(() => window.listCalls === 1);
       const expanded = (await row.boundingBox()).height;
       assert.ok(expanded > 0);
       if (!['keyboard','touch'].includes(mode)) await profile.hover();
@@ -67,6 +69,12 @@ test('profile actions support hover, keyboard and touch', async () => {
       if (mode==='touch') await toggle.tap();
       else await toggle.click();
       await page.getByText('Two').waitFor();
+      if (mode==='touch') {
+        await toggle.tap();
+        await toggle.tap();
+        await page.getByText('Two').waitFor();
+      }
+      assert.equal(await page.evaluate(() => window.listCalls), 1);
       await page.waitForFunction(()=>document.querySelector('[title^="Two"] span')?.getAnimations().length===1);
       assert.equal(await page.locator('[title^="One"] span').evaluate(el=>el.getAnimations().length),0);
       assert.equal(await page.locator('[aria-current=true] img').count(),1);

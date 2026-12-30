@@ -69,7 +69,7 @@ function PasswordField({label,value,onChange,current=false,describedBy}:{label:s
   <label htmlFor={id}>{label}</label>
   <div className="ez-identity-password">
    <input id={id} aria-describedby={describedBy} type={visible?'text':'password'} autoComplete={current?'current-password':'new-password'}
-    required minLength={current?1:8} maxLength={128} value={value} onChange={event=>onChange(event.target.value)} />
+    required minLength={current?1:undefined} maxLength={128} value={value} onChange={event=>onChange(event.target.value)} />
    <button className="ez-identity-password-toggle" type="button" aria-label={(visible?'Hide ':'Show ')+label.toLowerCase()}
     onClick={()=>setVisible(previous=>!previous)}><Icon size={20} aria-hidden="true" /></button>
   </div>
@@ -154,13 +154,14 @@ export default function IdentityPage({mode}:{mode:Mode}) {
  }
  async function submit(event:FormEvent){
   event.preventDefault();if(submitting.current)return;submitting.current=true;setBusy(true);setError('');setMessage('');
-  if(mode==='signup' && rules.some(rule=>!rule.met)){
+  if(passwordErrors.length){
+   setPasswordAttempted(true);
    submitting.current=false;
    setBusy(false);
    return;
   }
+  setPasswordAttempted(false);
   try{
-   if((mode==='signup'||mode==='reset-password') && (password!==confirmation || password.length<(mode==='signup'?8:12) || password.length>128))throw new Error('Check the password length and make both passwords match.');
    if(mode==='login'){
     const result=await authRequest('/sign-in/email',{email,password,callbackURL:window.location.origin+'/verify-email'+suffix});setPassword('');
     if(result.twoFactorRedirect)window.location.assign('/mfa'+suffix);else await finish();
@@ -192,12 +193,18 @@ export default function IdentityPage({mode}:{mode:Mode}) {
    setPassword('');setConfirmation('');setCode('');setError(failure instanceof Error?failure.message:'Unable to complete authentication.');}
   finally{submitting.current=false;setBusy(false);}
  }
- const rules = [
-  {label:'8–128 characters',met:password.length>=8 && password.length<=128},
-  {label:'One uppercase letter (A–Z)',met:/\p{Lu}/u.test(password)},
-  {label:'One number (0–9)',met:/\p{Nd}/u.test(password)},
-  {label:'One symbol (!, @, #, %)',met:/[\p{P}\p{S}]/u.test(password)},
- ];
+ const [passwordAttempted,setPasswordAttempted]=useState(false);
+ const passwordErrors:string[]=[];
+ if(mode==='signup'||mode==='reset-password'){
+  const minimum=mode==='signup'?8:12;
+  if(password.length<minimum || password.length>128)passwordErrors.push(`Use ${minimum}–128 characters.`);
+  if(password!==confirmation)passwordErrors.push('Passwords do not match.');
+  if(mode==='signup'){
+   if(!/\p{Lu}/u.test(password))passwordErrors.push('Add an uppercase letter.');
+   if(!/\p{Nd}/u.test(password))passwordErrors.push('Add a number.');
+   if(!/[\p{P}\p{S}]/u.test(password))passwordErrors.push('Add a symbol.');
+  }
+ }
  const needsEmail=['login','signup','forgot-password'].includes(mode) || (verifying && !sessionStorage.getItem('ezboss.pendingEmail'));
  if(completing)return <AuthLayout title="Finishing verification" subtitle="Checking your sign-in…">{configFailure}{error && <p role="alert">{error} <Link to={'/login'+suffix}>Sign in</Link></p>}</AuthLayout>;
  const needsPassword=['login','signup','reset-password'].includes(mode);
@@ -216,6 +223,7 @@ export default function IdentityPage({mode}:{mode:Mode}) {
      {mode!=='login' && <PasswordField label="Confirm password" value={confirmation} onChange={setConfirmation} />}
     </div>
     {mode==="signup" && <PasswordChecklist password={password} email={email} />}
+    {passwordAttempted && passwordErrors.length>0 && <p role="alert">{passwordErrors.join(' ')}</p>}
     {mode==='signup' && error && <p role="alert" tabIndex={-1} ref={errorRef}>{error}</p>}
     {mode==="reset-password" && <p className="ez-auth-help">Use 12–128 characters.</p>}
    </>}

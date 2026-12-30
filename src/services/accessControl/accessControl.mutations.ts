@@ -5,11 +5,12 @@ import type { AccessControlUser, CreateRoleInput, Role, UpdateRoleInput } from '
 export function updateUserRole(
   accessToken: string,
   userId: number,
-  roleId: number
+  roleId: number,
+  permissionOverrides: AccessControlUser['permissionOverrides']
 ): Promise<AccessControlUser> {
   return apiRequest(`/users/${userId}`, accessToken, {
     method: 'PATCH',
-    body: JSON.stringify({ roleId }),
+    body: JSON.stringify({ roleId, permissionOverrides }),
   });
 }
 

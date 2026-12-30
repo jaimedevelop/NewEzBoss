@@ -186,7 +186,7 @@ export const getLaborItems = async (
 
 /** Desktop-only opt-in page. Do not use for mobile until its pagination migration is complete. */
 export const getLaborItemsPage = async (
-  filters: LaborFilters = {}, cursor?: string
+  filters: LaborFilters & { missingTask?: boolean } = {}, cursor?: string
 ): Promise<LaborResponse<PaginatedLaborResponse>> => {
   try {
     const params = new URLSearchParams({ page: '1', limit: '50', sortBy: filters.sortBy || 'name' });
@@ -194,6 +194,7 @@ export const getLaborItemsPage = async (
       if (filters[key]) params.set(key, filters[key]!);
     }
     if (filters.isActive !== undefined) params.set('isActive', String(filters.isActive));
+    if (filters.missingTask) params.set('missingTask', 'true');
     if (filters.tier) params.set('tier', filters.tier);
     if (filters.searchTerm) params.set('search', filters.searchTerm);
     if (cursor) params.set('cursor', cursor);

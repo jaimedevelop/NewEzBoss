@@ -164,7 +164,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             >
               <X className="h-6 w-6" />
             </button>
-            <ProfileSquare key={String(sidebarOpen)} onSignOut={handleSignOut} signingOut={isSigningOut}>
+            <ProfileSquare key={currentUser?.uid} sidebarOpen={sidebarOpen} onSignOut={handleSignOut} signingOut={isSigningOut}>
               {activeMemberships.length > 1 && (
                 <Dropdown
                   aria-label="Company"

@@ -30,7 +30,7 @@ const MobileFilterSheet: React.FC<MobileFilterSheetProps> = ({
         <>
             {/* Backdrop */}
             <div
-                className={`fixed inset-0 bg-black z-40 transition-opacity duration-300 ${isOpen ? 'opacity-50 pointer-events-auto' : 'opacity-0 pointer-events-none'
+                className={`fixed inset-0 bg-black z-50 transition-opacity duration-300 ${isOpen ? 'opacity-50 pointer-events-auto' : 'opacity-0 pointer-events-none'
                     }`}
                 onClick={onClose}
             />

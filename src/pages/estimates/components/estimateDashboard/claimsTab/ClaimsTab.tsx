@@ -11,9 +11,29 @@ const fields = [
   { key: 'notes', label: 'Notes (optional)', maxLength: 5000, placeholder: 'How did you fix it? What should you check next time?' },
 ] as const;
 type ClaimDetails = Record<typeof fields[number]['key'], string>;
-type Claim = ClaimDetails & { id: string; createdAt: string };
+type Claim = ClaimDetails & { id: string; revision: number; photos: string[]; createdAt: string };
 type ClaimsResponse = { archived: boolean; jobId: number; claims: Claim[]; job?: ClaimJobSummary & { documentId: number | null } };
 const emptyDetails: ClaimDetails = { name: '', location: '', issueDescription: '', notes: '' };
+
+async function claimPhoto(file: File) {
+  const image = new Image();
+  image.src = URL.createObjectURL(file);
+  try {
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    for (const size of [1200, 900, 640]) {
+      const scale = Math.min(1, size / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const jpeg = canvas.toDataURL('image/jpeg', 0.73).split(',')[1];
+      if (jpeg && jpeg.length <= 260000) return jpeg;
+    }
+    throw new Error('Photo too large');
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
+}
 
 export default function ClaimsTab({ path, canCreate, workspace = false, startAdding = false, onSaved }: {
   path: string;
@@ -27,6 +47,8 @@ export default function ClaimsTab({ path, canCreate, workspace = false, startAdd
   const [reload, setReload] = useState(0);
   const [draftId, setDraftId] = useState<string | null>(() => startAdding ? crypto.randomUUID() : null);
   const [details, setDetails] = useState(emptyDetails);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [revision, setRevision] = useState<number>();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const inFlight = useRef(false);
@@ -44,6 +66,8 @@ export default function ClaimsTab({ path, canCreate, workspace = false, startAdd
 
   function closeForm() {
     setDraftId(null);
+    setPhotos([]);
+    setRevision(undefined);
     setDetails(emptyDetails);
     setSaveError('');
     addButton.current?.focus();
@@ -51,7 +75,7 @@ export default function ClaimsTab({ path, canCreate, workspace = false, startAdd
 
   async function saveClaim(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current || !draftId || !canCreate || data?.archived !== false) return;
+    if (saving || inFlight.current || !draftId || !canCreate || data?.archived !== false) return;
     if (![details.name, details.location, details.issueDescription].every(value => value.trim())) {
       setSaveError('Enter a name, location, and issue description.');
       return;
@@ -61,9 +85,9 @@ export default function ClaimsTab({ path, canCreate, workspace = false, startAdd
     setSaveError('');
     try {
       const claim = await estimatesApiRequest<Claim>(path, {
-        method: 'POST', body: JSON.stringify({ ...details, id: draftId }),
+        method: 'POST', body: JSON.stringify({ ...details, id: draftId, revision, photos }),
       });
-      setData(current => current && ({ ...current, claims: [claim, ...current.claims.filter(item => item.id !== claim.id)] }));
+      setData(current => current && ({ ...current, claims: revision ? current.claims.map(row => row.id === claim.id ? claim : row) : [claim, ...current.claims.filter(item => item.id !== claim.id)] }));
       closeForm();
       onSaved?.(data.jobId);
     } catch (error) {
@@ -95,7 +119,7 @@ export default function ClaimsTab({ path, canCreate, workspace = false, startAdd
 
       {draftId && canCreate && data?.archived === false && (
         <form onSubmit={saveClaim} className="mt-4 rounded-lg border border-gray-200 p-4">
-          <h3 className="mb-3 font-semibold">Add claim</h3>
+          <h3 className="mb-3 font-semibold">{revision ? 'Edit claim' : 'Add claim'}</h3>
           <fieldset disabled={saving} className="min-w-0 space-y-3">
             {fields.map(({ key, label, maxLength, placeholder }) => {
               const Control = key === 'name' || key === 'location' ? 'input' : 'textarea';
@@ -108,6 +132,29 @@ export default function ClaimsTab({ path, canCreate, workspace = false, startAdd
                 </label>
               );
             })}
+            <div className="flex flex-wrap gap-3">
+              {photos.map((photo, index) => <div key={index}>
+                <img className="h-24 w-24 object-contain" src={'data:image/jpeg;base64,' + photo} alt={`Photo ${index + 1}`} />
+                <button type="button" className="text-red-700" onClick={() => setPhotos(photos.filter((_, i) => i !== index))}>Remove</button>
+              </div>)}
+            </div>
+            {photos.length < 3 && <label className="block text-sm">Add photo (up to 3)
+              <input className="block w-full" type="file" accept="image/*" onChange={async event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                setSaving(true);
+                setSaveError('');
+                try {
+                  const jpeg = await claimPhoto(file);
+                  setPhotos([...photos, jpeg]);
+                } catch {
+                  setSaveError('Could not read this photo. Try a smaller JPEG or PNG.');
+                } finally {
+                  setSaving(false);
+                }
+              }} />
+            </label>}
             {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
             <div className="flex flex-wrap gap-2">
               <button type="submit" className="rounded-lg bg-orange-600 px-4 py-2 font-medium text-white">
@@ -141,7 +188,22 @@ export default function ClaimsTab({ path, canCreate, workspace = false, startAdd
               <tbody>
                 {data.claims.map(claim => (
                   <tr key={claim.id} className="break-words border-b border-gray-100 align-top last:border-b-0">
-                    <th scope="row" className="border-r border-gray-100 px-3 py-2 font-semibold">{claim.name}</th>
+                    <th scope="row" className="border-r border-gray-100 px-3 py-2 font-semibold">{claim.name}
+                      {canCreate && !data.archived && !draftId && claim.revision > 0 && <button type="button" className="block py-2 text-orange-700 underline"
+                        onClick={() => {
+                          setDetails({ name: claim.name, location: claim.location, issueDescription: claim.issueDescription, notes: claim.notes });
+                          setPhotos(claim.photos ?? []);
+                          setRevision(claim.revision);
+                          setDraftId(claim.id);
+                        }}>Edit claim</button>}
+                      {claim.photos?.map((photo, i) => <div key={i}><button type="button" className="block py-1" onClick={event => event.currentTarget.parentElement?.querySelector('dialog')?.showModal()}>
+                        <img className="max-h-24" src={'data:image/jpeg;base64,' + photo} alt={`View photo ${i + 1}`} />
+                      </button>
+                      <dialog className="m-auto p-3 backdrop:bg-black/60">
+                        <form method="dialog"><button className="p-2">Close</button></form>
+                        <img className="max-h-[75vh]" src={'data:image/jpeg;base64,' + photo} alt={claim.name} />
+                      </dialog></div>)}
+                    </th>
                     {fields.filter(({ key }) => key !== 'name').map(({ key }) =>
                       <td key={key} className="whitespace-pre-wrap border-r border-gray-100 px-3 py-2">{claim[key] || '—'}</td>
                     )}

@@ -8,8 +8,14 @@ export function useLetterNavigation(groups: Record<string, unknown[]>, searchTer
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: 0 });
-    setActiveLetter(searchTerm.trim() ? Object.keys(groups).sort()[0] || 'All' : 'All');
-  }, [groups, searchTerm]);
+  }, [searchTerm]);
+
+  const firstLetter = letters[0] || 'All';
+  useEffect(() => {
+    if (!listRef.current?.scrollTop) {
+      setActiveLetter(searchTerm.trim() ? firstLetter : 'All');
+    }
+  }, [firstLetter, searchTerm]);
 
   const onScroll = () => {
     const list = listRef.current;

@@ -9,6 +9,7 @@ import { ClientPricingCell } from './ClientPricingCell';
 interface LaborTableProps {
   items: LaborItem[];
   loading: boolean;
+  editTasks?: boolean;
   onView: (item: LaborItem) => void;
   onEdit: (item: LaborItem) => void;
   onDuplicate: (item: LaborItem) => void;
@@ -24,6 +25,7 @@ interface LaborTableProps {
 export const LaborTable: React.FC<LaborTableProps> = ({
   items,
   loading,
+  editTasks,
   onView,
   onEdit,
   onDuplicate,
@@ -142,7 +144,13 @@ export const LaborTable: React.FC<LaborTableProps> = ({
                         />
                       )}
                       <div>
-                        <div className="text-sm font-medium text-gray-900 text-break">{item.name}</div>
+                        {editTasks ? (
+                          <BusinessActionButton capability="write:inventory" type="button"
+                            className="text-left text-sm font-medium text-purple-700 underline text-break"
+                            onClick={() => onEdit(item)}>
+                            {item.name}
+                          </BusinessActionButton>
+                        ) : <div className="text-sm font-medium text-gray-900 text-break">{item.name}</div>}
                         {item.description && (
                           <div className="text-xs text-gray-400 mt-1 max-w-xs text-break">{item.description}</div>
                         )}

@@ -290,7 +290,7 @@ const CollectionAIScopeSelector: React.FC<CollectionAIScopeSelectorProps> = ({
 
     return (
         <>
-            <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40" onClick={onClose} />
+            <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50" onClick={onClose} />
             <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
                 <div role="dialog" aria-modal="true" aria-labelledby="collection-ai-scope-title" className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[75vh] flex flex-col">
 

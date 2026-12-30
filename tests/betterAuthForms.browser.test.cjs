@@ -1,7 +1,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const {build}=require('esbuild');const {readFile,mkdir}=require('node:fs/promises');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 test('Better Auth forms validate and fit desktop/mobile widths without credential persistence',async()=>{
- const {outputFiles}=await build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import App from './src/App';import{BetterIdentityProvider}from'./src/contexts/IdentityAuth';import{installCookieSessionTransport}from'./src/services/authMode';import{getCookieSessionHandle}from'./src/services/authClient';window.getCookieSessionHandle=getCookieSessionHandle;installCookieSessionTransport();createRoot(document.getElementById('root')).render(<BetterIdentityProvider><App/></BetterIdentityProvider>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',jsx:'automatic',define:{'import.meta.env':JSON.stringify({VITE_AUTH_PROVIDER:'better-auth',VITE_API_URL:'/api'})},loader:{'.css':'empty','.png':'dataurl'},plugins:[{name:'vite-url-assets',setup(b){b.onResolve({filter:/\?url$/},()=>({path:'asset',namespace:'fixture-url'}));b.onLoad({filter:/.*/,namespace:'fixture-url'},()=>({contents:'export default "/fixture-worker.js";'}));}}]});
+ const {outputFiles}=await build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import App from './src/App';import{BetterIdentityProvider}from'./src/contexts/IdentityAuth';import{installCookieSessionTransport}from'./src/services/authMode';import{getCookieSessionHandle}from'./src/services/authClient';window.getCookieSessionHandle=getCookieSessionHandle;installCookieSessionTransport();createRoot(document.getElementById('root')).render(<BetterIdentityProvider><App/></BetterIdentityProvider>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',jsx:'automatic',define:{'import.meta.env':JSON.stringify({VITE_AUTH_PROVIDER:'better-auth',VITE_API_URL:'/api'})},loader:{'.txt':'text','.css':'empty','.png':'dataurl'},plugins:[{name:'vite-url-assets',setup(b){b.onResolve({filter:/\?url$/},()=>({path:'asset',namespace:'fixture-url'}));b.onLoad({filter:/.*/,namespace:'fixture-url'},()=>({contents:'export default "/fixture-worker.js";'}));}}]});
  const script=outputFiles[0].text,css=await readFile('src/mainComponents/auth/auth.css','utf8'),logo=await readFile('public/EzBossLogo.png');
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  try{for(const width of [320,375,390,768,1280]){
@@ -237,8 +237,22 @@ test('Better Auth forms validate and fit desktop/mobile widths without credentia
    await passwordField.fill('lowercase');
    assert.equal(await rules.locator('li').first().getAttribute('class'),'met');
    if(width===1280)assert.equal((await passwordField.boundingBox()).y,(await confirmation.boundingBox()).y);
-   await page.getByLabel('Password',{exact:true}).fill('Fixture password 123!');assert.equal(await rules.locator('.met').count(),5);await page.getByLabel('Confirm password',{exact:true}).fill('different password');await page.getByRole('checkbox').check();
-   await page.getByRole('button',{name:'Create account',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(requests.filter(path=>path.endsWith('/sign-up/email')).length,0);
+   await confirmation.focus();
+   await page.getByRole('checkbox').check();
+   const valid='Fixture password 123!',short='Aa1!';
+   for(const [first,second,expected] of [
+    [valid,'different','Passwords do not match.'],
+    [short,short,'Use 8–128 characters.'],
+    [short,'different','Use 8–128 characters. Passwords do not match.'],
+   ]){
+    await passwordField.fill(first);
+    await confirmation.fill(second);
+    await page.getByRole('button',{name:'Create account',exact:true}).click();
+    assert.equal(await page.getByRole('alert').textContent(),expected);
+    assert.equal(await passwordField.inputValue(),first);
+    assert.equal(await confirmation.inputValue(),second);
+    assert.equal(requests.filter(path=>path.endsWith('/sign-up/email')).length,0);
+   }
    await page.getByLabel('Password',{exact:true}).fill('Fixture password 123!');
    await confirmation.fill('Fixture password 123!');
    await page.getByRole('button',{name:'Create account',exact:true}).click();

@@ -125,3 +125,20 @@ FUTURE PAGE ROLLOUT
 This update styles the local application screens. The external authentication
 provider's hosted login form has its own branding configuration and is not
 changed by AuthLayout.tsx or this stylesheet.
+
+Modal and popup backdrops
+-------------------------
+Use ModalPortal from src/mainComponents/ui/ModalPortal.tsx for new blocking dialogs.
+Mount the entire overlay in the portal so page spacing, transforms and stacking
+contexts cannot constrain it. Use fixed inset-0 z-50 with a translucent background
+on the outer wrapper. Layout renders the z-50 sidebar first, so the later overlay
+covers it. Reserve z-40 for the navigation scrim behind the sidebar.
+Keep padding on the wrapper and rounded corners and shadows on the panel.
+If the backdrop and panel are siblings, render the backdrop first. Keep nested
+pickers and confirmations above their parent. Leave anchored menus unshaded.
+
+The shared margin reset in src/index.css protects inline overlays from Tailwind
+space-x-* and space-y-* sibling margins. Do not offset the backdrop with margins.
+Check desktop and phone widths with the page scrolled. All four corners, the
+header and sidebar should be dimmed and block clicks. Verify long forms scroll
+and closing a nested popup returns to its parent. See tests/leads.browser.test.cjs.

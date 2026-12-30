@@ -32,9 +32,9 @@ const TaskListTab: React.FC<TaskListTabProps> = ({
 }) => {
     const [editingNoteTaskId, setEditingNoteTaskId] = useState<string | null>(null);
     const [noteDraft, setNoteDraft] = useState('');
-    // Groups begin open to retain the existing task-list overview. Steps start compact.
+    // Groups and steps start collapsed.
     // Keys are backend IDs, so these choices survive task refreshes and tab switches.
-    const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set());
+    const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
     const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(() => new Set());
     const taskRefs = useRef<Record<string, HTMLDivElement | null>>({});
     const selectedTaskExists = Boolean(selectedTaskId && tasks.some(task => task.id === selectedTaskId));
@@ -45,11 +45,9 @@ const TaskListTab: React.FC<TaskListTabProps> = ({
         if (!selectedTask) return;
 
         const groupId = selectedTask.laborItemId || 'other';
-        setCollapsedGroupIds(current => {
-            if (!current.has(groupId)) return current;
-            const next = new Set(current);
-            next.delete(groupId);
-            return next;
+        setExpandedGroupIds(current => {
+            if (current.has(groupId)) return current;
+            return new Set(current).add(groupId);
         });
         setExpandedTaskIds(current => {
             if (current.has(selectedTaskId)) return current;
@@ -64,7 +62,7 @@ const TaskListTab: React.FC<TaskListTabProps> = ({
     }, [selectedTaskId, selectedTaskExists, tasks]);
 
     const toggleGroup = (groupId: string) => {
-        setCollapsedGroupIds(current => {
+        setExpandedGroupIds(current => {
             const next = new Set(current);
             if (next.has(groupId)) next.delete(groupId);
             else next.add(groupId);
@@ -129,7 +127,7 @@ const TaskListTab: React.FC<TaskListTabProps> = ({
             <div className="space-y-8">
                 {groupList.map((group) => {
                     const isGroupComplete = group.tasks.every(t => t.isCompleted);
-                    const isGroupCollapsed = collapsedGroupIds.has(group.id);
+                    const isGroupCollapsed = !expandedGroupIds.has(group.id);
                     const stepLabel = group.tasks.length === 1 ? 'step' : 'steps';
 
                     return (

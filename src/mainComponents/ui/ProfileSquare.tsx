@@ -63,6 +63,7 @@ function AccountLabel({ email, image }: Pick<Account, 'email' | 'image'>) {
 }
 
 interface Props {
+  sidebarOpen?: boolean;
   children?: ReactNode;
   onSignOut: () => void;
   signingOut: boolean;
@@ -77,7 +78,7 @@ const hiddenLayer = `invisible ${fadeOut}`;
 
 const action = 'flex flex-col items-center justify-center gap-2 pt-5 text-sm font-semibold text-white motion-safe:transition-colors motion-safe:duration-150 hover:bg-slate-700 focus-visible:bg-slate-700 focus-visible:outline-orange-400 disabled:opacity-50';
 
-export default function ProfileSquare({ onSignOut, signingOut, children }: Props) {
+export default function ProfileSquare({ sidebarOpen, onSignOut, signingOut, children }: Props) {
   const navigate = useNavigate();
   const { myPermissions, userProfile, currentUser, accountKind, canAccessPage } = useAuthContext();
   const fullName = [userProfile?.firstName, userProfile?.lastName].filter(Boolean).join(' ');
@@ -94,18 +95,30 @@ export default function ProfileSquare({ onSignOut, signingOut, children }: Props
   const [open, setOpen] = useState(false);
   const split = hover || revealed || open;
 
+  // Layout keys this component by user, so the list survives sidebar toggles only.
+  const pending = useRef<Promise<Account[]> | null>(null);
+  const loadedAt = useRef(0);
+
   useEffect(() => {
-    if (!open || !betterAuthEnabled) return;
+    if (!betterAuthEnabled || signingOut) return;
+    if (open) setError('');
+    if (Date.now() - loadedAt.current < 30_000) return;
+
     let cancelled = false;
-    setError('');
-    setAccounts([]);
-    authRequest('/browser-accounts', { action: 'list' }).then(list => {
-      if (!cancelled) setAccounts(list);
+    const request = pending.current ??= authRequest('/browser-accounts', { action: 'list' });
+    request.then(list => {
+      if (cancelled || pending.current !== request) return;
+      pending.current = null;
+      loadedAt.current = Date.now();
+      setAccounts(list);
     }).catch(() => {
-      if (!cancelled) setError('Could not load accounts. Reopen to retry.');
+      if (cancelled || pending.current !== request) return;
+      pending.current = null;
+      setAccounts([]);
+      if (open) setError('Could not load accounts. Reopen to retry.');
     });
     return () => { cancelled = true; };
-  }, [open]);
+  }, [open, signingOut]);
 
   async function changeAccount(id?: string) {
     setBusy(true);
@@ -131,6 +144,7 @@ export default function ProfileSquare({ onSignOut, signingOut, children }: Props
     try {
       await removeBrowserAccount(account.id);
       try { sessionStorage.removeItem(avatarKey(account.id)); } catch { /* Storage unavailable */ }
+      pending.current = null;
       setAccounts(list => list.filter(item => item.id !== account.id));
     } catch {
       setError('Could not remove account. Try again.');
@@ -155,6 +169,8 @@ export default function ProfileSquare({ onSignOut, signingOut, children }: Props
     setRevealed(false);
     setHover(false);
   }
+
+  useEffect(dismiss, [sidebarOpen]);
 
   useEffect(() => {
     if (!split) return;

@@ -419,7 +419,7 @@ function Workspace() {
         </div>
       </div>
       {editing && (
-        <div className="fixed inset-0 z-40 overflow-y-auto bg-black/40 p-2 md:p-8">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-2 md:p-8">
           <form
             role="dialog"
             aria-label="Lead"

@@ -21,14 +21,18 @@ test('Settings navigation and authenticator setup on desktop and mobile',async()
  }}],define:{'import.meta.env':JSON.stringify({VITE_AUTH_PROVIDER:'better-auth'})}});
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  try{
-  for(const width of [320,1280]){
+  for(const width of [320,1280,375,1024]){
    const page=await browser.newPage({viewport:{width,height:800}});
    page.setDefaultTimeout(5000);
-   let attempts=0;
+   let attempts=0, social;
    await page.route('**/*',route=>{
     const path=new URL(route.request().url()).pathname;
     const json=(value,status=200)=>route.fulfill({status,json:value});
-    if(path.endsWith('/merge/status'))return json({hasPassword:width===1280,canAddPassword:width===320});
+    if(path.endsWith('/merge/status'))return json({hasPassword:width===1280,canAddPassword:width===320,googleConnected:width!==1280,email:"owner@example.com"});
+    if(path.endsWith('/sign-in/social')){
+      social=route.request().postDataJSON();
+      return json({redirect:false});
+    }
     if(path.endsWith('/merge/start'))return json({factor:'email',id:'fixture'});
     if(path.endsWith('/merge/confirm'))return json({ok:true});
     if(path.endsWith('/get-session'))return json({user:{id:'admin'},session:{id:'sid'}});
@@ -54,6 +58,16 @@ test('Settings navigation and authenticator setup on desktop and mobile',async()
    assert.equal(icons.length,8);
    assert.equal(new Set(icons.map(String)).size,1);
    assert.deepEqual(icons[0].slice(1),[20,20]);
+   await page.getByText(/any authenticator app/).waitFor();
+   if(width===375||width===1024){
+     await Promise.all([page.waitForResponse('**/sign-in/social'),button('Confirm with Google').click()]);
+     assert.equal(social.provider,'google');
+     assert.equal(social.loginHint,'owner@example.com');
+     assert.equal(new URL(social.callbackURL).searchParams.get('returnTo'),'/settings?tab=security');
+     assert.equal(attempts,0);
+     await page.close();
+     continue;
+   }
    if(width===320){
      await button('Send email code').click();
      await page.getByLabel('New EzBoss password').fill('fixture password');

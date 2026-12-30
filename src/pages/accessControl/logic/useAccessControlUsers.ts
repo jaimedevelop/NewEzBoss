@@ -8,10 +8,10 @@ export function useAccessControlUsers(initialUsers: AccessControlUser[]) {
   const [users, setUsers] = useState(initialUsers);
 
   const changeUserRole = useCallback(
-    async (userId: number, roleId: number) => {
+    async (userId: number, roleId: number, overrides: AccessControlUser['permissionOverrides']) => {
       const token = await getAccessToken();
       if (!token) throw new Error('Not authenticated');
-      const updated = await updateUserRole(token, userId, roleId);
+      const updated = await updateUserRole(token, userId, roleId, overrides);
       setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
       return updated;
     },

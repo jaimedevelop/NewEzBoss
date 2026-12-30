@@ -10,6 +10,8 @@ test('claims jobs, visits, and estimate picker use tables at desktop and phone w
     stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
       import { createRoot } from 'react-dom/client';
       import { MemoryRouter } from 'react-router-dom';
+      import { bugLocations, detectBugLocation } from './src/services/reports/locations';
+      window.claimReport = { locations: bugLocations, context: detectBugLocation() };
       import Claims from './src/pages/claims/Claims';
       createRoot(document.getElementById('root')).render(<MemoryRouter><Claims /></MemoryRouter>);
     ` },
@@ -28,11 +30,16 @@ test('claims jobs, visits, and estimate picker use tables at desktop and phone w
             siteAddress: '12 Main Street', estimateNumber: 'EST-24' };
           const createdAt = '2026-12-12T18:00:00Z';
           export const errorMessage = (_, fallback) => fallback;
-          export async function estimatesApiRequest(path) {
+          export async function estimatesApiRequest(path, options) {
+            if (options?.body) {
+              const edit = JSON.parse(options.body);
+              if (edit.id !== 'visit' || edit.revision !== 1 || !edit.photos[0].startsWith('/9j/')) throw Error();
+              return {...edit, createdAt, revision: 2};
+            }
             if (path.startsWith('/claims/jobs?')) return { jobs: [{ ...job, claimCount: 1, lastClaimAt: createdAt }] };
             if (path.startsWith('/claims/estimates?')) return { jobs: [job] };
             if (path === '/claims/jobs/12') return { job, jobId: 12, archived: false, claims: [{
-              id: 'visit', name: 'Water leak', location: 'Kitchen', issueDescription: 'Loose fitting',
+              id: 'visit', revision: 1, photos: [], name: 'Water leak', location: 'Kitchen', issueDescription: 'Loose fitting',
               notes: 'Replaced gasket', createdAt,
             }] };
             if (path === '/estimates/24/claims') return { jobId: 12, archived: false, claims: [] };
@@ -55,6 +62,11 @@ test('claims jobs, visits, and estimate picker use tables at desktop and phone w
         await page.goto('http://localhost/claims');
         await page.addStyleTag({ content: css });
         await page.addScriptTag({ content: bundle.text });
+        const report = await page.evaluate(() => window.claimReport);
+        assert.equal(report.context.page, '/claims');
+        assert.equal(report.context.label, 'Claims');
+        assert.ok(report.locations.includes('Claims'));
+        assert.ok(report.locations.includes('Estimates → Details → Claims'));
         const jobs = page.getByRole('table', { name: 'Claim histories' });
         await jobs.waitFor();
         assert.deepEqual(await jobs.getByRole('columnheader').allTextContents(), ['Job', 'Details', 'Callbacks', 'Last logged']);
@@ -69,6 +81,16 @@ test('claims jobs, visits, and estimate picker use tables at desktop and phone w
           assert.equal(await visits.evaluate(table => table.parentElement.scrollWidth > table.parentElement.clientWidth), true);
         }
 
+        await visits.getByText('Edit claim').click();
+        await page.getByLabel('Notes (optional)').fill('Fixed');
+        await page.locator('input[type=file]').setInputFiles({
+          name: 'test.png', mimeType: 'image/png', buffer: await page.screenshot(),
+        });
+        await page.getByText('Remove', { exact: true }).waitFor();
+        await page.getByText('Save claim').click();
+        await visits.getByText('Fixed').waitFor();
+        await visits.getByRole('button', { name: 'View photo 1' }).click();
+        await page.getByText('Close', { exact: true }).click();
         await page.getByRole('button', { name: 'Back to claims' }).click();
         await page.getByRole('button', { name: 'New Claim' }).click();
         const picker = page.getByRole('table', { name: 'Estimates for a new claim' });

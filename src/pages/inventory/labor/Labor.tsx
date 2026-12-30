@@ -32,7 +32,8 @@ const matchesAllWords = (item: LaborItem, term: string): boolean => {
 };
 
 export const Labor: React.FC = () => {
-  const { currentUser } = useAuthContext();
+  const [missingTask, setMissingTask] = useState(false);
+  const { currentUser, canPerform } = useAuthContext();
   const isMobile = useIsMobile();
   const navigate = useNavigate();
 
@@ -124,6 +125,7 @@ export const Labor: React.FC = () => {
       setLoading(true);
       setError(null);
       const result = await getLaborItemsPage({
+        missingTask,
         tradeId: filterState.tradeId || undefined,
         sectionId: filterState.sectionId || undefined,
         categoryId: filterState.categoryId || undefined,
@@ -133,6 +135,10 @@ export const Labor: React.FC = () => {
       }, pageCursors[pageCursors.length - 1]);
       if (!active) return;
       if (result.success && result.data) {
+        if (missingTask && !result.data.items.length && pageCursors.length > 1) {
+          setPageCursors(cursors => cursors.slice(0, -1));
+          return;
+        }
         setItems(result.data.items);
         setNextCursor(result.data.nextCursor);
         setTotalCount(result.data.totalCount);
@@ -144,7 +150,7 @@ export const Labor: React.FC = () => {
     };
     load();
     return () => { active = false; };
-  }, [currentUser?.uid, filterState, reloadTrigger, isMobile, pageCursors]);
+  }, [currentUser?.uid, filterState, reloadTrigger, isMobile, pageCursors, missingTask]);
 
   const getSortedItems = (items: LaborItem[]): LaborItem[] => {
     const sorted = [...items];
@@ -190,7 +196,7 @@ export const Labor: React.FC = () => {
       setItems([...items, saved]);
     }
     if (!isMobile) {
-      resetPage();
+      if (!missingTask) resetPage();
       setReloadTrigger(prev => prev + 1);
     }
     setEditingItem(null);
@@ -225,9 +231,23 @@ export const Labor: React.FC = () => {
   };
 
   const mobileItems = useMemo(() => {
-    if (!mobileSearchTerm) return displayItems;
-    return displayItems.filter(i => matchesAllWords(i, mobileSearchTerm));
-  }, [displayItems, mobileSearchTerm]);
+    return displayItems.filter(item =>
+      (!missingTask || !item.tasks?.length || item.tasks.some(task => !task.name?.trim())) &&
+      matchesAllWords(item, mobileSearchTerm)
+    );
+  }, [displayItems, mobileSearchTerm, missingTask]);
+
+  const taskFilter = (
+    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-purple-200 bg-white px-3 text-sm font-medium text-purple-700">
+      <input type="checkbox" className="accent-purple-700" checked={missingTask}
+        onChange={event => {
+          resetPage();
+          setMissingTask(event.target.checked);
+        }}
+      />
+      Missing Task
+    </label>
+  );
 
   // ── Mobile layout ──────────────────────────────────────────────
   if (isMobile) {
@@ -248,7 +268,8 @@ export const Labor: React.FC = () => {
           placeholder="Search labor items..."
         />
 
-        <div className="px-4 py-2">
+        <div className="flex flex-wrap gap-2 px-4 py-2">
+          {taskFilter}
           <button
             type="button"
             onClick={() => setShowClientPricingTemplates(true)}
@@ -276,7 +297,7 @@ export const Labor: React.FC = () => {
               subtitle={item.description}
               badge={getTierBadge(item)}
               fields={getCardFields(item)}
-              onView={id => navigate(`/labor/${id}/detail`)}
+              onView={id => missingTask && canPerform('write:inventory') ? handleEdit(item) : navigate(`/labor/${id}/detail`)}
             />
           ))}
         </MobileCardList>
@@ -297,6 +318,7 @@ export const Labor: React.FC = () => {
 
         {showModal && (
           <LaborCreationModal
+            editTasks={missingTask && !!editingItem?.id && !viewOnly}
             item={editingItem}
             viewOnly={viewOnly}
             onClose={handleCloseModal}
@@ -326,7 +348,9 @@ export const Labor: React.FC = () => {
             onFilterChange={handleFilterChange}
             onCategoryUpdated={handleCategoryUpdate}
           />
+          {taskFilter}
           <LaborTable
+            editTasks={missingTask}
             items={displayItems}
             loading={loading}
             totalCount={Math.max(0, totalCount - (items.length - visibleItems.length))}
@@ -345,6 +369,7 @@ export const Labor: React.FC = () => {
 
       {showModal && (
         <LaborCreationModal
+          editTasks={missingTask && !!editingItem?.id && !viewOnly}
           item={editingItem}
           viewOnly={viewOnly}
           onClose={handleCloseModal}

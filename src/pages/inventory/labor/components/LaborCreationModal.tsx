@@ -16,6 +16,7 @@ import ClientPricingTab from './laborModal/ClientPricingTab';
 interface LaborCreationModalProps {
   item: LaborItem | null;
   viewOnly?: boolean;
+  editTasks?: boolean;
   onClose: () => void;
   onSave: (savedItem: LaborItem) => void;
 }
@@ -28,7 +29,7 @@ interface LaborCreationModalContentProps extends LaborCreationModalProps {
 }
 
 const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
-  item, viewOnly = false, onClose, onSave, activeTab, setActiveTab,
+  item, editTasks, viewOnly = false, onClose, onSave, activeTab, setActiveTab,
 }) => {
   const { currentUser } = useAuthContext();
   const { state, resetForm, initializeForm } = useLaborCreation();
@@ -73,7 +74,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
         })) || [],
         tasks: item.tasks?.map(t => ({
           id: t.id,
-          name: t.name,
+          name: t.name ?? '',
           description: t.description
         })) || [],
         pricingProfiles: item.pricingProfiles && item.pricingProfiles.length > 0
@@ -176,7 +177,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
           .filter(hr => hr.name && hr.hourlyRate)
           .map(hr => ({ id: hr.id, name: hr.name, skillLevel: hr.skillLevel, hourlyRate: parseFloat(hr.hourlyRate) })),
         tasks: formData.tasks
-          .filter(t => t.name)
+          .filter(t => t.name?.trim())
           .map(t => ({ id: t.id, name: t.name, description: t.description })),
         pricingProfiles: profiles
           .filter((p: any) => p.name && p.baseRate)
@@ -343,7 +344,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
               disabled={isSaving}
               className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {viewOnly ? 'Close' : 'Cancel'}
+              {viewOnly ? 'Close' : editTasks ? 'Back to list' : 'Cancel'}
             </button>
             {!viewOnly && (
               <BusinessActionButton
@@ -373,7 +374,7 @@ const LaborCreationModalContent: React.FC<LaborCreationModalContentProps> = ({
 // re-renders only this wrapper, NOT the provider (which would remount it).
 // The provider is memoized by being declared as a stable wrapper below.
 const LaborCreationModalInner: React.FC<LaborCreationModalProps> = (props) => {
-  const [activeTab, setActiveTab] = useState<TabType>('general');
+  const [activeTab, setActiveTab] = useState<TabType>(props.editTasks ? 'tasks' : 'general');
   return (
     <LaborCreationModalContent
       {...props}

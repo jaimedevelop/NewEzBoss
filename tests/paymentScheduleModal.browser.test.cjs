@@ -24,6 +24,7 @@ test('saved schedules can change units despite parent refreshes and reopen with 
         onClose={() => window.render(false)}
         onSave={next => { window.schedule = next; return true; }} />);
       window.render();`, resolveDir: process.cwd(), loader: 'tsx' },
+    loader: { '.css': 'empty' },
     jsx: 'automatic', bundle: true, write: false, format: 'iife', define: { 'process.env.NODE_ENV': '"production"' },
   });
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
